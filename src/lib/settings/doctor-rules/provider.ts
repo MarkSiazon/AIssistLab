@@ -75,5 +75,56 @@ export function buildProviderChecks({
     );
   }
 
+  if (input.providerRegistry) {
+    const registry = input.providerRegistry;
+    const activeEntry = registry.providers.find(
+      (entry) => entry.id === registry.activeProviderId,
+    );
+    const totalCount = registry.providers.length;
+    const installedCount = registry.installedCount;
+
+    if (!activeEntry) {
+      checks.push(
+        check(
+          "provider-registry-readiness",
+          "provider",
+          "Provider registry",
+          "error",
+          `Active provider "${registry.activeProviderId}" is not registered in the provider registry (${installedCount} of ${totalCount} providers detected locally).`,
+          ["LLM_PROVIDER", "AI_PROVIDER"],
+          "Select a supported provider in Settings.",
+        ),
+      );
+    } else if (
+      activeEntry.status === "missing" ||
+      activeEntry.status === "blocked" ||
+      activeEntry.status === "failed"
+    ) {
+      checks.push(
+        check(
+          "provider-registry-readiness",
+          "provider",
+          "Provider registry",
+          "warn",
+          `Active provider ${activeEntry.label} is ${activeEntry.status}. ${installedCount} of ${totalCount} registered providers detected locally.`,
+          ["LLM_PROVIDER", "AI_PROVIDER"],
+          activeEntry.suggestedFix ??
+            "Configure the active provider or review detected providers in Settings.",
+        ),
+      );
+    } else {
+      checks.push(
+        check(
+          "provider-registry-readiness",
+          "provider",
+          "Provider registry",
+          "ok",
+          `Active provider: ${activeEntry.label} (${activeEntry.commandSourceLabel}). ${installedCount} of ${totalCount} registered providers detected locally.`,
+          ["LLM_PROVIDER", "AI_PROVIDER"],
+        ),
+      );
+    }
+  }
+
   return checks;
 }

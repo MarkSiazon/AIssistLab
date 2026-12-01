@@ -1,5 +1,9 @@
 import type { ApiFetcher } from "@/lib/api/client";
 import type { ClaudeProfileSummary as CanonicalClaudeProfileSummary } from "@/lib/claude/discovery";
+import type {
+  PublicProviderRegistryResponse as CanonicalProviderRegistryResponse,
+  PublicProviderSummary as CanonicalProviderSummary,
+} from "@/lib/providers";
 import type { ClaudeCliStatus as CanonicalClaudeCliStatus } from "@/lib/rag/claude-cli-status";
 import type { ClaudeCliTestResult as CanonicalClaudeCliTestResult } from "@/lib/rag/claude-cli-test-state";
 import type { FirstRunChatStatus } from "@/lib/settings/first-run-checklist";
@@ -26,6 +30,8 @@ export type ActiveRuntimeProviderStatus = CanonicalActiveRuntimeProviderStatus;
 export type ClaudeCliTestResult = CanonicalClaudeCliTestResult;
 export type ClaudeProfileSummary = CanonicalClaudeProfileSummary;
 export type ClaudeCliStatus = CanonicalClaudeCliStatus;
+export type ProviderRegistryResponse = CanonicalProviderRegistryResponse;
+export type ProviderSummary = CanonicalProviderSummary;
 
 export type ReleaseReadinessReport = ReleaseReadinessResponse;
 

@@ -1,12 +1,14 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { AiProvidersPanel } from "@/components/settings/AiProvidersPanel";
 import { ConfigFieldsPanel } from "@/components/settings/ConfigFieldsPanel";
 import { ExtraFieldsPanel } from "@/components/settings/ExtraFieldsPanel";
 import { RawEnvPanel } from "@/components/settings/RawEnvPanel";
 import { SettingsPathBadge } from "@/components/settings/SettingsFieldRenderer";
 import { SettingsTabs, type SettingsTab } from "@/components/settings/SettingsTabs";
 import { WorkspaceProfilesPanel } from "@/components/settings/WorkspaceProfilesPanel";
+import type { ProviderRegistryResponse } from "@/lib/settings/client-api";
 import type { SettingsConfigField } from "@/lib/ui/settings-active-values-panel";
 import type { SettingsConfigSection } from "@/lib/ui/settings-config-fields-panel";
 import type { SettingsPathState } from "@/lib/ui/settings-status";
@@ -14,6 +16,14 @@ import type { SettingsWorkspaceProfile } from "@/lib/ui/settings-workspace-profi
 
 interface SettingsMainPaneProps {
   tab: SettingsTab;
+  providersRegistry: ProviderRegistryResponse | null;
+  providersLoading: boolean;
+  detectingProviderId: string | null;
+  selectedProviderId: string | null;
+  providersError: string | null;
+  claudeActionLoading: boolean;
+  claudeTestLoading: boolean;
+  profileActionsDisabled: boolean;
   workspaceProfileName: string;
   workspaceProfiles: SettingsWorkspaceProfile[];
   configSections: readonly SettingsConfigSection[];
@@ -23,6 +33,11 @@ interface SettingsMainPaneProps {
   formatPath: (value: string) => string;
   renderField: (field: SettingsConfigField) => ReactNode;
   onTabChange: (tab: SettingsTab) => void;
+  onSelectProvider: (providerId: string) => void;
+  onDetectAllProviders: () => void;
+  onDetectProvider: (providerId: string) => void;
+  onOpenClaudeLogin: () => void;
+  onTestClaudeCli: () => void;
   onWorkspaceProfileNameChange: (value: string) => void;
   onSaveWorkspaceProfile: () => void;
   onApplyWorkspaceProfile: (profile: SettingsWorkspaceProfile) => void;
@@ -40,6 +55,14 @@ interface SettingsMainPaneProps {
 
 export function SettingsMainPane({
   tab,
+  providersRegistry,
+  providersLoading,
+  detectingProviderId,
+  selectedProviderId,
+  providersError,
+  claudeActionLoading,
+  claudeTestLoading,
+  profileActionsDisabled,
   workspaceProfileName,
   workspaceProfiles,
   configSections,
@@ -49,6 +72,11 @@ export function SettingsMainPane({
   formatPath,
   renderField,
   onTabChange,
+  onSelectProvider,
+  onDetectAllProviders,
+  onDetectProvider,
+  onOpenClaudeLogin,
+  onTestClaudeCli,
   onWorkspaceProfileNameChange,
   onSaveWorkspaceProfile,
   onApplyWorkspaceProfile,
@@ -66,6 +94,22 @@ export function SettingsMainPane({
       {tab === "fields" ? (
         <div className="settings-editor-scroll p-6">
           <div className="max-w-2xl flex flex-col gap-6">
+            <AiProvidersPanel
+              registry={providersRegistry}
+              loading={providersLoading}
+              detectingProviderId={detectingProviderId}
+              selectedProviderId={selectedProviderId}
+              error={providersError}
+              claudeActionLoading={claudeActionLoading}
+              claudeTestLoading={claudeTestLoading}
+              profileActionsDisabled={profileActionsDisabled}
+              onSelectProvider={onSelectProvider}
+              onDetectAll={onDetectAllProviders}
+              onDetectProvider={onDetectProvider}
+              onOpenClaudeLogin={onOpenClaudeLogin}
+              onTestClaudeCli={onTestClaudeCli}
+            />
+
             <WorkspaceProfilesPanel
               profileName={workspaceProfileName}
               profiles={workspaceProfiles}

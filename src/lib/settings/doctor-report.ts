@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expandUserPath } from "@/lib/claude/discovery";
 import { getClaudeProjectInventory } from "@/lib/claude/project-inventory";
+import { discoverAllProviders } from "@/lib/providers";
 import {
   getClaudeCliStatus,
   getLastClaudeCliTestForProfile,
@@ -31,6 +32,7 @@ export async function getCurrentSetupDoctorReport(): Promise<SetupDoctorReport> 
   const resolvedSkillsDir = resolveSkillsDir(workspaceRoot, skillsDir);
   const index = await getIndexStatus();
   const claude = await getClaudeCliStatus();
+  const providerRegistry = await discoverAllProviders();
 
   return buildSetupDoctorReport({
     env: envFile.parsed,
@@ -50,6 +52,7 @@ export async function getCurrentSetupDoctorReport(): Promise<SetupDoctorReport> 
     claude,
     claudeProject: await getClaudeProjectInventory(inventoryWorkspaceRoot),
     activeProviderEnv: getActiveProviderRuntimeEnv(),
+    providerRegistry,
     cliTest:
       (await getLastClaudeCliTestForProfile(
         claude.provider,
