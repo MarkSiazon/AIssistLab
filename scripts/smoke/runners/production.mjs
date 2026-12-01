@@ -681,6 +681,7 @@ async function runProductionSettingsInteractionSmoke(page, baseUrl) {
     await assertCurrentRouteDomCoverage(page, "production settings ready state", {
       buttonLabels: [
         "Refresh",
+        "Detect All",
         "Dismiss",
         "Import .env file",
         "Config Fields",
@@ -714,6 +715,7 @@ async function runProductionSettingsInteractionSmoke(page, baseUrl) {
     await assertCurrentRouteDomCoverage(page, "production settings refreshed state", {
       buttonLabels: [
         "Refresh",
+        "Detect All",
         "Dismiss",
         "Import .env file",
         "Config Fields",
@@ -852,6 +854,7 @@ async function runProductionSettingsInteractionSmoke(page, baseUrl) {
     await assertCurrentRouteDomCoverage(page, "production settings saved state", {
       buttonLabels: [
         "Refresh",
+        "Detect All",
         "Dismiss",
         "Import .env file",
         "Config Fields",
