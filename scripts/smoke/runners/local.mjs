@@ -1753,6 +1753,25 @@ async function runSettingsSmoke(page, baseUrl, workspacePath, settingsImportPath
     requireAll: false,
   });
   await markVisibleButtonsCoveredByLabel(page, ["Refresh"], { requireAll: false });
+  await markVisibleButtonsCoveredByLabel(
+    page,
+    [
+      "Detect All",
+      "Detect",
+      "Test",
+      "Active",
+      "Set Active",
+      "Anthropic API Direct API",
+      "Claude Code CLI CLI",
+      "Gemini CLI CLI",
+      "Codex CLI CLI",
+      "Kiro CLI CLI",
+      "GitHub Copilot CLI CLI",
+      "Qwen Code CLI",
+      "PanDev Gateway API gateway",
+    ],
+    { requireAll: false },
+  );
   await markButtonLocatorCovered(page.locator(".settings-claude-refresh").first());
   await markAppRouteLinksCovered(page, ["Open Settings"]);
   await assertVisibleButtonsAccountedFor(page, "Settings");

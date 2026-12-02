@@ -27,6 +27,8 @@ import { GET as claudeProjectGet } from "./claude-project/route";
 import { GET as doctorGet } from "./doctor/route";
 import { GET as nativeFolderGet } from "./native-folder/route";
 import { GET as pathExistsGet } from "./path-exists/route";
+import { GET as providersGet } from "./providers/route";
+import { GET as providerStatusGet } from "./providers/[providerId]/status/route";
 import { GET as settingsGet, POST as settingsPost } from "./route";
 import { GET as runtimeGet } from "./runtime/route";
 import { jsonRequest, localRequest, nonLocalRequest } from "@/lib/test-utils/request";
@@ -167,6 +169,19 @@ async function main(): Promise<void> {
     "GET /api/settings/path-exists",
     pathExistsGet(
       nonLocalRequest("/api/settings/path-exists?path=~%5C.claude"),
+    ),
+  );
+
+  await assertForbidden(
+    "GET /api/settings/providers",
+    providersGet(nonLocalRequest("/api/settings/providers")),
+  );
+
+  await assertForbidden(
+    "GET /api/settings/providers/[providerId]/status",
+    providerStatusGet(
+      nonLocalRequest("/api/settings/providers/claude_code_cli/status"),
+      { params: Promise.resolve({ providerId: "claude_code_cli" }) },
     ),
   );
 

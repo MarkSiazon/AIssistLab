@@ -39,6 +39,8 @@ Current Settings APIs:
 - `GET /api/settings/claude-cli/profiles`
 - `POST /api/settings/claude-cli/test`
 - `GET /api/settings/claude-project`
+- `GET /api/settings/providers`
+- `GET /api/settings/providers/:providerId/status`
 - `GET /api/release/readiness`
 
 ## Claude Provider Modes

@@ -4,7 +4,12 @@ import {
   postJson,
   requestJsonWithFetcher,
 } from "@/lib/api/client";
-import { API_ROUTES, apiSettingsPathExistsRoute } from "@/lib/routes/api-routes";
+import {
+  API_ROUTES,
+  apiSettingsPathExistsRoute,
+  apiSettingsProvidersRoute,
+  apiSettingsProviderStatusRoute,
+} from "@/lib/routes/api-routes";
 import type {
   ActiveRuntimeProviderStatus,
   ApiErrorPayload,
@@ -13,6 +18,8 @@ import type {
   ClaudeProfileActionInput,
   FirstRunChatStatus,
   OpenClaudeLoginResponse,
+  ProviderRegistryResponse,
+  ProviderSummary,
   PublicIndexState,
   ReleaseReadinessReport,
   SaveSettingsFieldsInput,
@@ -144,6 +151,31 @@ export async function fetchClaudeCliStatus(
     API_ROUTES.settingsClaudeCli,
     undefined,
     "Unable to load Claude CLI status",
+  );
+}
+
+export async function fetchProvidersRegistry(
+  forceRefresh = false,
+  fetcher: SettingsFetcher = fetch,
+): Promise<ProviderRegistryResponse> {
+  return requestJsonWithFetcher<ProviderRegistryResponse>(
+    fetcher,
+    apiSettingsProvidersRoute(forceRefresh),
+    undefined,
+    "Unable to load AI providers",
+  );
+}
+
+export async function fetchProviderStatus(
+  providerId: string,
+  forceRefresh = false,
+  fetcher: SettingsFetcher = fetch,
+): Promise<ProviderSummary> {
+  return requestJsonWithFetcher<ProviderSummary>(
+    fetcher,
+    apiSettingsProviderStatusRoute(providerId, forceRefresh),
+    undefined,
+    "Unable to load provider status",
   );
 }
 

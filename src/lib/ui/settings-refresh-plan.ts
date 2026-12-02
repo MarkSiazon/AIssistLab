@@ -2,6 +2,7 @@ export type SettingsRefreshTask =
   | "settings"
   | "index"
   | "claude"
+  | "providers"
   | "doctor"
   | "runtime"
   | "chat"
@@ -30,19 +31,21 @@ const SETTINGS_REFRESH_TASKS: Record<
     "settings",
     "index",
     "claude",
+    "providers",
     "doctor",
     "runtime",
     "chat",
     "quality",
     "release",
   ],
-  "after-claude-login": ["claude", "doctor", "chat", "release"],
-  "after-cli-test-success": ["doctor", "claude", "chat", "release"],
-  "after-cli-test-failure": ["doctor", "chat", "release"],
-  "after-settings-save": ["doctor", "claude", "runtime", "chat", "release"],
+  "after-claude-login": ["claude", "providers", "doctor", "chat", "release"],
+  "after-cli-test-success": ["doctor", "claude", "providers", "chat", "release"],
+  "after-cli-test-failure": ["doctor", "providers", "chat", "release"],
+  "after-settings-save": ["doctor", "claude", "providers", "runtime", "chat", "release"],
   "manual-refresh": [
     "doctor",
     "claude",
+    "providers",
     "runtime",
     "index",
     "chat",

@@ -8,6 +8,7 @@ interface SettingsRefreshCoordinatorInput {
   loadSettings: () => void;
   loadIndexStatus: () => void;
   loadClaudeStatus: () => void;
+  loadProviders: () => void;
   loadDoctorReport: () => void;
   loadRuntimeStatus: () => void;
   loadChatReadiness: () => void;
@@ -19,6 +20,7 @@ export function useSettingsRefreshCoordinator({
   loadSettings,
   loadIndexStatus,
   loadClaudeStatus,
+  loadProviders,
   loadDoctorReport,
   loadRuntimeStatus,
   loadChatReadiness,
@@ -30,6 +32,7 @@ export function useSettingsRefreshCoordinator({
       settings: loadSettings,
       index: loadIndexStatus,
       claude: loadClaudeStatus,
+      providers: loadProviders,
       doctor: loadDoctorReport,
       runtime: loadRuntimeStatus,
       chat: loadChatReadiness,
@@ -40,6 +43,7 @@ export function useSettingsRefreshCoordinator({
       loadSettings,
       loadIndexStatus,
       loadClaudeStatus,
+      loadProviders,
       loadDoctorReport,
       loadRuntimeStatus,
       loadChatReadiness,

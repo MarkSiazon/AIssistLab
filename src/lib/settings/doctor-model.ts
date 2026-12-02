@@ -1,4 +1,5 @@
 import type { ClaudeProjectInventory } from "@/lib/claude/project-inventory";
+import type { PublicProviderRegistryResponse } from "@/lib/providers";
 import type { RagIndexStateStatus } from "@/lib/rag/index-state";
 import type { LlmProvider } from "@/lib/rag/llm-types";
 import {
@@ -43,6 +44,7 @@ export interface SetupDoctorInput {
   claudeProject?: ClaudeProjectInventory;
   cliTest?: ClaudeCliTestResult;
   activeProviderEnv?: Partial<Record<ProviderRuntimeKey, string>>;
+  providerRegistry?: PublicProviderRegistryResponse;
 }
 
 export interface SetupDoctorCheck {

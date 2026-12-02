@@ -11,6 +11,7 @@ function makeActions(calls: string[]) {
     settings: action("settings"),
     index: action("index"),
     claude: action("claude"),
+    providers: action("providers"),
     doctor: action("doctor"),
     runtime: action("runtime"),
     chat: action("chat"),
@@ -26,6 +27,7 @@ function main() {
       "settings",
       "index",
       "claude",
+      "providers",
       "doctor",
       "runtime",
       "chat",
@@ -37,19 +39,19 @@ function main() {
 
   assert.deepEqual(
     getSettingsRefreshTasks("after-settings-save"),
-    ["doctor", "claude", "runtime", "chat", "release"],
+    ["doctor", "claude", "providers", "runtime", "chat", "release"],
     "settings save should refresh provider/readiness state without reloading index or skill quality",
   );
 
   assert.deepEqual(
     getSettingsRefreshTasks("manual-refresh"),
-    ["doctor", "claude", "runtime", "index", "chat", "quality", "release"],
+    ["doctor", "claude", "providers", "runtime", "index", "chat", "quality", "release"],
     "manual refresh should reload all sidebar status sources except raw settings env",
   );
 
   assert.deepEqual(
     getSettingsRefreshTasks("after-cli-test-failure"),
-    ["doctor", "chat", "release"],
+    ["doctor", "providers", "chat", "release"],
     "failed CLI smoke tests should not overwrite the displayed test result by reloading Claude status",
   );
 
@@ -63,7 +65,7 @@ function main() {
   runSettingsRefreshPlan("after-claude-login", makeActions(calls));
   assert.deepEqual(
     calls,
-    ["claude", "doctor", "chat", "release"],
+    ["claude", "providers", "doctor", "chat", "release"],
     "refresh runner should call plan tasks in deterministic order",
   );
 
