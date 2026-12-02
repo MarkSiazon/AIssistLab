@@ -15,7 +15,7 @@ import type {
   PublicProviderSummary,
 } from "@/lib/providers/types";
 
-export interface ActiveProviderResolution {
+interface ActiveProviderResolution {
   providerId: string;
   source: ActiveProviderSource;
 }

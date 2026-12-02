@@ -31,7 +31,7 @@ export type ProviderCapability =
   | "file_tools"
   | "shell_tools";
 
-export type ProviderErrorCode =
+type ProviderErrorCode =
   | "provider_missing"
   | "provider_not_enabled"
   | "auth_missing"
@@ -96,7 +96,7 @@ export interface SmokeTestResult {
   configFingerprint: string;
 }
 
-export interface GenerateInput {
+interface GenerateInput {
   prompt: string;
   context: string;
   citations: Array<{ source: string; section?: string; score?: number }>;
@@ -104,7 +104,7 @@ export interface GenerateInput {
   abortSignal?: AbortSignal;
 }
 
-export type GenerateEvent =
+type GenerateEvent =
   | { type: "text"; text: string }
   | { type: "citation"; source: string; section?: string; score?: number }
   | { type: "status"; message: string }

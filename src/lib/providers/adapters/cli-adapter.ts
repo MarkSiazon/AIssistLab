@@ -13,7 +13,7 @@ import type {
   ProviderStatus,
 } from "@/lib/providers/types";
 
-export interface Tier1CliAdapterConfig {
+interface Tier1CliAdapterConfig {
   id: string;
   label: string;
   explicitEnvKey: string;
@@ -26,7 +26,7 @@ export interface Tier1CliAdapterConfig {
 
 const DISCOVERY_CACHE_TTL_MS = 10_000;
 
-export function createTier1CliAdapter(
+function createTier1CliAdapter(
   config: Tier1CliAdapterConfig,
   deps: CliDiscoveryDeps = {},
 ): AiRuntimeProvider {

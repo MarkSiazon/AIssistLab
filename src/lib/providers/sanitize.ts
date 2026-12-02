@@ -113,7 +113,7 @@ export function sanitizeProviderValue(
   };
 }
 
-export function sanitizeProviderDetails(
+function sanitizeProviderDetails(
   details: Record<string, string | number | boolean | null> | undefined,
   env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
 ): Record<string, string | number | boolean | null> | undefined {
