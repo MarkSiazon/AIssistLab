@@ -1,12 +1,21 @@
 import {
   getClaudeCliStatus,
   launchClaudeLogin,
+  runClaudeCliPrompt,
   testClaudeCli,
   type ClaudeCliStatus,
 } from "@/lib/rag/llm-config";
-import { sanitizeProviderText, sanitizeProviderValue } from "@/lib/providers/sanitize";
+import {
+  sanitizeLoginLaunchResult,
+  sanitizeProviderText,
+  sanitizeProviderValue,
+  sanitizeSmokeTestResult,
+} from "@/lib/providers/sanitize";
+import { categorizeSmokeFailure } from "@/lib/providers/smoke-state";
 import type {
   AiRuntimeProvider,
+  GenerateEvent,
+  GenerateInput,
   LoginLaunchResult,
   ProviderAuthState,
   ProviderCapability,
@@ -78,6 +87,7 @@ export interface ClaudeCliAdapterDeps {
   getStatus?: (options?: { forceRefresh?: boolean }) => Promise<ClaudeCliStatus>;
   openLogin?: typeof launchClaudeLogin;
   runTest?: typeof testClaudeCli;
+  runPrompt?: typeof runClaudeCliPrompt;
 }
 
 export function createClaudeCliAdapter(
@@ -86,6 +96,7 @@ export function createClaudeCliAdapter(
   const readClaudeStatus = deps.getStatus ?? getClaudeCliStatus;
   const openClaudeLogin = deps.openLogin ?? launchClaudeLogin;
   const runClaudeTest = deps.runTest ?? testClaudeCli;
+  const runPrompt = deps.runPrompt ?? runClaudeCliPrompt;
 
   return {
     id: "claude_code_cli",
@@ -173,12 +184,12 @@ export function createClaudeCliAdapter(
         profileId: selection?.profileId,
         manualConfigDir: selection?.manualConfigDir,
       });
-      return {
+      return sanitizeLoginLaunchResult({
         providerId: "claude_code_cli",
         launched: true,
-        commandDisplay: sanitizeProviderText(result.loginCommand),
+        commandDisplay: result.loginCommand,
         message: "Opened local Claude login helper.",
-      };
+      });
     },
 
     async test(selection?: ProviderSelection): Promise<SmokeTestResult> {
@@ -190,17 +201,27 @@ export function createClaudeCliAdapter(
       const rawMessage = ok
         ? "Claude CLI smoke test passed."
         : result.error || "Claude CLI smoke test failed.";
-      return {
+      const classified = ok
+        ? null
+        : categorizeSmokeFailure({ rawOutput: rawMessage });
+
+      return sanitizeSmokeTestResult({
         providerId: "claude_code_cli",
         ok,
-        status: ok ? "passed" : "failed",
-        message: sanitizeProviderText(rawMessage),
-        outputPreview: result.output
-          ? sanitizeProviderText(result.output)
-          : undefined,
+        status: ok ? "passed" : (classified?.status ?? "failed"),
+        errorCategory: ok ? undefined : (classified?.category ?? "unknown"),
+        message: rawMessage,
+        outputPreview: result.output ?? undefined,
         testedAt: new Date().toISOString(),
         configFingerprint: result.configFingerprint ?? "",
-      };
+      });
+    },
+
+    async *generate(input: GenerateInput): AsyncIterable<GenerateEvent> {
+      const response = await runPrompt(input.prompt, input.context);
+      if (response) {
+        yield { type: "text", text: response };
+      }
     },
 
     sanitize(value: unknown) {

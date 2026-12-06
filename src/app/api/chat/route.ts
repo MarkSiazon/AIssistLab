@@ -5,15 +5,22 @@ import {
   forbidNonLocalCliRequest,
   withLocalDeviceGuard,
 } from "@/lib/local-access";
-import { getLlmProvider, isClaudeCliEnabled } from "@/lib/rag/llm-config";
-import { sanitizeCliOutput } from "@/lib/rag/llm-config";
+import { isClaudeCliEnabled, sanitizeCliOutput } from "@/lib/rag/llm-config";
+import {
+  resolveActiveRegisteredProvider,
+  sanitizeProviderText,
+} from "@/lib/providers";
 import { readJsonObject } from "@/lib/api/request";
 import { jsonError } from "@/lib/api/responses";
 
 export const runtime = "nodejs";
 
+function sanitizeStreamError(message: string): string {
+  return sanitizeProviderText(sanitizeCliOutput(message));
+}
+
 function streamError(message: string): Response {
-  const safeMessage = sanitizeCliOutput(message);
+  const safeMessage = sanitizeStreamError(message);
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     start(controller) {
@@ -51,7 +58,9 @@ export const POST = withLocalDeviceGuard(async (request: Request) => {
     return jsonError("query is required", 400);
   }
 
-  if (getLlmProvider() === "claude_code_cli") {
+  const { activeProviderId, adapter } = resolveActiveRegisteredProvider();
+
+  if (activeProviderId === "claude_code_cli") {
     const forbidden = forbidNonLocalCliRequest(request);
 
     if (forbidden) return forbidden;
@@ -62,6 +71,9 @@ export const POST = withLocalDeviceGuard(async (request: Request) => {
         403,
       );
     }
+  } else if (adapter.kind === "agent_cli") {
+    const forbidden = forbidNonLocalCliRequest(request);
+    if (forbidden) return forbidden;
   }
 
   let index;
@@ -101,7 +113,7 @@ export const POST = withLocalDeviceGuard(async (request: Request) => {
           );
         }
       } catch (err) {
-        const msg = sanitizeCliOutput(
+        const msg = sanitizeStreamError(
           err instanceof Error ? err.message : "Unknown error",
         );
         controller.enqueue(

@@ -182,8 +182,12 @@ export function useSettingsPageController() {
       providersRegistry: providers.providersRegistry,
       providersLoading: providers.providersLoading,
       detectingProviderId: providers.detectingProviderId,
+      testingProviderId: providers.testingProviderId,
+      loginProviderId: providers.loginProviderId,
+      activatingProviderId: providers.activatingProviderId,
       selectedProviderId: providers.selectedProviderId,
       providersError: providers.providersError,
+      providerNotice: providers.providerNotice,
       claudeActionLoading: claude.claudeActionLoading,
       claudeTestLoading: claude.claudeTestLoading,
       profileActionsDisabled: claudeDerived.profileActionsDisabled,
@@ -199,8 +203,32 @@ export function useSettingsPageController() {
       onSelectProvider: providers.setSelectedProviderId,
       onDetectAllProviders: () => providers.loadProviders(true),
       onDetectProvider: providers.detectProvider,
-      onOpenClaudeLogin: claudeActions.openClaudeLogin,
-      onTestClaudeCli: claudeActions.testClaudeCli,
+      onOpenProviderLogin: (providerId: string) => {
+        if (providerId === "claude_code_cli") {
+          void claudeActions.openClaudeLogin();
+          return;
+        }
+        void providers.openProviderLogin(providerId);
+      },
+      onTestProvider: (providerId: string) => {
+        if (providerId === "claude_code_cli") {
+          void claudeActions.testClaudeCli();
+          return;
+        }
+        void providers.testProvider(providerId, undefined, () => {
+          refresh.refreshDoctor();
+        });
+      },
+      onSetActiveProvider: (providerId: string) => {
+        void providers.activateProvider(providerId, () => {
+          refresh.refreshActions.settings?.();
+          refresh.refreshActions.runtime?.();
+          refresh.refreshActions.chat?.();
+          refresh.refreshActions.doctor?.();
+          refresh.refreshActions.claude?.();
+          refresh.refreshActions.release?.();
+        });
+      },
       onWorkspaceProfileNameChange: workspace.setWorkspaceProfileName,
       onSaveWorkspaceProfile: workspaceActions.saveWorkspaceProfile,
       onApplyWorkspaceProfile: workspaceActions.applyWorkspaceProfile,

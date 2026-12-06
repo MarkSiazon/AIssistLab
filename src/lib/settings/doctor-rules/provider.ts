@@ -16,8 +16,10 @@ export function buildProviderChecks({
   localCliEnabled: boolean;
 }): SetupDoctorCheck[] {
   const checks: SetupDoctorCheck[] = [];
+  const activeRegistryId = input.providerRegistry?.activeProviderId;
+  const effectiveProvider = activeRegistryId ?? provider;
 
-  if (provider === "anthropic_api") {
+  if (effectiveProvider === "anthropic_api") {
     checks.push(
       isPlaceholderApiKey(input.env.ANTHROPIC_API_KEY)
         ? check(
@@ -38,7 +40,7 @@ export function buildProviderChecks({
             ["LLM_PROVIDER", "ANTHROPIC_API_KEY"],
           ),
     );
-  } else {
+  } else if (effectiveProvider === "claude_code_cli") {
     checks.push(
       localCliEnabled
         ? check(
@@ -61,7 +63,7 @@ export function buildProviderChecks({
     );
   }
 
-  if (provider === "anthropic_api" && localCliEnabled) {
+  if (effectiveProvider === "anthropic_api" && localCliEnabled) {
     checks.push(
       check(
         "unused-cli-enabled",
@@ -123,6 +125,66 @@ export function buildProviderChecks({
           ["LLM_PROVIDER", "AI_PROVIDER"],
         ),
       );
+    }
+
+    // Active provider mismatch check (saved AI_PROVIDER vs active runtime provider)
+    const configuredAiProvider = input.env.AI_PROVIDER?.trim();
+    if (
+      configuredAiProvider &&
+      configuredAiProvider !== registry.activeProviderId
+    ) {
+      checks.push(
+        check(
+          "provider-active-mismatch",
+          "provider",
+          "Active provider mismatch",
+          "warn",
+          `Saved AI_PROVIDER (${configuredAiProvider}) differs from the active runtime provider (${registry.activeProviderId}).`,
+          ["AI_PROVIDER", "LLM_PROVIDER"],
+          "Use Set Active in AI Providers or save Settings to synchronize the active provider.",
+        ),
+      );
+    }
+
+    // Active provider smoke-test state check
+    if (activeEntry) {
+      if (activeEntry.smokeState === "passed") {
+        checks.push(
+          check(
+            "provider-smoke-state",
+            "provider",
+            "Active provider smoke test",
+            "ok",
+            `${activeEntry.label} passed its latest smoke test.`,
+            ["AI_PROVIDER", "LLM_PROVIDER"],
+          ),
+        );
+      } else if (activeEntry.smokeState === "failed") {
+        checks.push(
+          check(
+            "provider-smoke-state",
+            "provider",
+            "Active provider smoke test",
+            "warn",
+            `${activeEntry.label} failed its latest smoke test.`,
+            ["AI_PROVIDER", "LLM_PROVIDER"],
+            activeEntry.suggestedFix ??
+              `Run Test on ${activeEntry.label} after fixing credentials or configuration.`,
+          ),
+        );
+      } else if (activeEntry.smokeState === "stale") {
+        checks.push(
+          check(
+            "provider-smoke-state",
+            "provider",
+            "Active provider smoke test",
+            "warn",
+            `${activeEntry.label} smoke test is stale after a provider or configuration change.`,
+            ["AI_PROVIDER", "LLM_PROVIDER"],
+            `Click Test on ${activeEntry.label} in AI Providers to re-verify.`,
+          ),
+        );
+      }
     }
   }
 
