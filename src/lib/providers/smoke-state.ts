@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { scryptSync } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { sanitizeSmokeTestResult } from "@/lib/providers/sanitize";
@@ -67,6 +67,9 @@ function writeSmokeStateMap(map: Record<string, SmokeTestResult>): void {
   }
 }
 
+const CONFIG_FINGERPRINT_SALT = "aissistlab-provider-config-v1";
+const configFingerprintCache = new Map<string, string>();
+
 export function buildProviderConfigFingerprint(
   providerId: string,
   parts: readonly (string | undefined | null)[],
@@ -74,7 +77,15 @@ export function buildProviderConfigFingerprint(
   const material = [providerId, ...parts.map((part) => part?.trim() ?? "")].join(
     "|",
   );
-  return createHash("sha256").update(material).digest("hex").slice(0, 16);
+  const cached = configFingerprintCache.get(material);
+  if (cached) {
+    return cached;
+  }
+  const digest = scryptSync(material, CONFIG_FINGERPRINT_SALT, 8).toString(
+    "hex",
+  );
+  configFingerprintCache.set(material, digest);
+  return digest;
 }
 
 export function rememberProviderSmokeTest(
