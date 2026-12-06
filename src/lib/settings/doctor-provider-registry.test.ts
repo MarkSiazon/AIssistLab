@@ -60,6 +60,8 @@ const readyRegistry: PublicProviderRegistryResponse = {
   checkedAt: "2026-12-01T00:00:00.000Z",
   installedCount: 3,
   missingCount: 5,
+  fallbackOrder: [],
+  observability: [],
   providers: [
     {
       id: "anthropic_api",
@@ -78,6 +80,7 @@ const readyRegistry: PublicProviderRegistryResponse = {
       message: "API key configured.",
       warnings: [],
       capabilities: ["headless_text", "api_key_auth"],
+      routingTags: [],
       checkedAt: "2026-12-01T00:00:00.000Z",
     },
   ],
@@ -116,6 +119,8 @@ const pandevActiveRegistry: PublicProviderRegistryResponse = {
   checkedAt: "2026-12-01T00:00:00.000Z",
   installedCount: 1,
   missingCount: 0,
+  fallbackOrder: [],
+  observability: [],
   providers: [
     {
       id: "pandev_gateway",
@@ -134,6 +139,7 @@ const pandevActiveRegistry: PublicProviderRegistryResponse = {
       message: "PanDev gateway ready.",
       warnings: [],
       capabilities: ["headless_text", "streaming"],
+      routingTags: [],
       checkedAt: "2026-12-01T00:00:00.000Z",
     },
   ],

@@ -47,7 +47,7 @@ export function sanitizeProviderText(
       return `~${dir}${sep}<hidden>`;
     })
     // Redact common API key & token formats
-    .replace(/\b(?:sk-[A-Za-z0-9._-]+|AIza[0-9A-Za-z_-]{10,}|gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[baprs]-[A-Za-z0-9-]+|pandev_[A-Za-z0-9._-]+)\b/gi, "[redacted-api-key]")
+    .replace(/\b(?:sk-[A-Za-z0-9._-]+|AIza[0-9A-Za-z_-]{10,}|gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[baprs]-[A-Za-z0-9-]+|pandev_[A-Za-z0-9._-]+|litellm_[A-Za-z0-9._-]+|or-[A-Za-z0-9._-]{8,})\b/gi, "[redacted-api-key]")
     // Redact Authorization / x-api-key headers
     .replace(/\b(Authorization|x-api-key|api-key)\s*:\s*[^\r\n]+/gi, "$1: [redacted]")
     // Redact Bearer / Basic tokens

@@ -35,6 +35,7 @@ const mockProvider: PublicProviderSummary = {
   message: "Signed in using Default profile.",
   warnings: [],
   capabilities: ["headless_text", "local_only", "subscription_auth"],
+  routingTags: [],
   checkedAt: "2026-12-01T00:00:00.000Z",
 };
 
@@ -45,6 +46,8 @@ const mockRegistryResponse: PublicProviderRegistryResponse = {
   checkedAt: "2026-12-01T00:00:00.000Z",
   installedCount: 1,
   missingCount: 0,
+  fallbackOrder: [],
+  observability: [],
 };
 
 async function main() {
@@ -192,7 +195,15 @@ async function main() {
   let appliedVars: Record<string, string> = {};
   const activeRoute = createActiveProviderRouteHandlers({
     hasProvider: (id) =>
-      ["anthropic_api", "claude_code_cli", "pandev_gateway"].includes(id),
+      [
+        "anthropic_api",
+        "claude_code_cli",
+        "ollama",
+        "lm_studio",
+        "litellm",
+        "openrouter",
+        "pandev_gateway",
+      ].includes(id),
     canActivateProvider: () => true,
     readEnvFile: async () => ({
       raw: "LLM_PROVIDER=anthropic_api\nWORKSPACE_ROOT=C:/work\n",
@@ -251,6 +262,45 @@ async function main() {
   assert.equal(appliedVars.AI_PROVIDER, "claude_code_cli");
   assert.equal(appliedVars.LLM_PROVIDER, "claude_code_cli");
   assert.equal(appliedVars.ENABLE_LOCAL_CLAUDE_CLI, "true");
+
+  // V2.4: Active switching + endpoint validation for local servers & gateways
+  const okActiveOllama = await activeRoute.POST(
+    jsonRequest("/api/settings/providers/active", {
+      providerId: "ollama",
+      endpoint: "http://127.0.0.1:11434",
+      model: "llama3.2",
+    }),
+  );
+  assert.equal(okActiveOllama.status, 200);
+  assert.equal(appliedVars.AI_PROVIDER, "ollama");
+  assert.equal(appliedVars.OLLAMA_BASE_URL, "http://127.0.0.1:11434");
+  assert.equal(appliedVars.AI_PROVIDER_MODEL, "llama3.2");
+
+  const rejectedRemoteOllama = await activeRoute.POST(
+    jsonRequest("/api/settings/providers/active", {
+      providerId: "ollama",
+      endpoint: "https://remote.example",
+    }),
+  );
+  assert.equal(rejectedRemoteOllama.status, 400);
+
+  const rejectedCleartextOpenRouter = await activeRoute.POST(
+    jsonRequest("/api/settings/providers/active", {
+      providerId: "openrouter",
+      endpoint: "http://openrouter.ai/api/v1",
+    }),
+  );
+  assert.equal(rejectedCleartextOpenRouter.status, 400);
+
+  const okActiveOpenRouter = await activeRoute.POST(
+    jsonRequest("/api/settings/providers/active", {
+      providerId: "openrouter",
+      endpoint: "https://openrouter.ai/api/v1",
+    }),
+  );
+  assert.equal(okActiveOpenRouter.status, 200);
+  assert.equal(appliedVars.AI_PROVIDER, "openrouter");
+  assert.equal(appliedVars.OPENROUTER_BASE_URL, "https://openrouter.ai/api/v1");
 
   console.log("Settings providers API route tests passed");
 }

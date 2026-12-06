@@ -17,6 +17,7 @@ export const API_ROUTES = {
   settingsPathExists: "/api/settings/path-exists",
   settingsProviders: "/api/settings/providers",
   settingsProvidersActive: "/api/settings/providers/active",
+  settingsProvidersRouting: "/api/settings/providers/routing",
   settingsRuntime: "/api/settings/runtime",
   skills: "/api/skills",
   skillsGuidedDraft: "/api/skills/guided/draft",

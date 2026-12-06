@@ -1,7 +1,15 @@
 import { getRuntimeProviderValue } from "@/lib/settings/runtime-config";
 import { createAnthropicApiAdapter } from "@/lib/providers/adapters/anthropic-api";
+import {
+  createLiteLlmAdapter,
+  createOpenRouterAdapter,
+} from "@/lib/providers/adapters/api-gateways";
 import { createClaudeCliAdapter } from "@/lib/providers/adapters/claude-cli";
 import { createTier1CliAdapters } from "@/lib/providers/adapters/cli-adapter";
+import {
+  createLmStudioAdapter,
+  createOllamaAdapter,
+} from "@/lib/providers/adapters/local-model-servers";
 import { createPanDevGatewayAdapter } from "@/lib/providers/adapters/pandev-gateway";
 import {
   getCommandSourceLabel,
@@ -9,6 +17,12 @@ import {
   sanitizeProviderSummary,
   sanitizeSmokeTestResult,
 } from "@/lib/providers/sanitize";
+import { listProviderEvents } from "@/lib/providers/observability";
+import {
+  FALLBACK_ORDER_KEY,
+  getProviderRoutingTags,
+  parseFallbackOrder,
+} from "@/lib/providers/routing";
 import { getProviderSmokeTest } from "@/lib/providers/smoke-state";
 import type {
   ActiveProviderSource,
@@ -30,6 +44,9 @@ export interface ProviderRegistry {
   listProviders(): AiRuntimeProvider[];
   getProvider(providerId: string): AiRuntimeProvider | null;
   hasProvider(providerId: string): boolean;
+  resolveFallbackOrder(
+    env?: NodeJS.ProcessEnv | Record<string, string | undefined>,
+  ): string[];
   resolveActiveProviderId(
     env?: NodeJS.ProcessEnv | Record<string, string | undefined>,
   ): ActiveProviderResolution;
@@ -102,6 +119,19 @@ export function createProviderRegistry(
     return { providerId: fallbackId, source: "default" };
   }
 
+  function resolveFallbackOrder(
+    env?: NodeJS.ProcessEnv | Record<string, string | undefined>,
+  ): string[] {
+    const raw = env
+      ? env[FALLBACK_ORDER_KEY]
+      : getRuntimeProviderValue(FALLBACK_ORDER_KEY);
+    const { providerId: activeId } = resolveActiveProviderId(env);
+    return parseFallbackOrder(raw).filter(
+      (id) =>
+        id !== activeId && typeof map.get(id)?.generate === "function",
+    );
+  }
+
   async function buildSummary(
     adapter: AiRuntimeProvider,
     activeProviderId: string,
@@ -138,6 +168,7 @@ export function createProviderRegistry(
       suggestedFix: status.suggestedFix,
       warnings: discovery.warnings,
       capabilities: [...status.capabilities],
+      routingTags: getProviderRoutingTags(adapter.id, adapter.kind),
       sanitizedDetails: status.sanitizedDetails,
       lastSmokeTest: getProviderSmokeTest(adapter.id),
       checkedAt,
@@ -185,6 +216,8 @@ export function createProviderRegistry(
       checkedAt,
       installedCount,
       missingCount,
+      fallbackOrder: resolveFallbackOrder(options?.env),
+      observability: listProviderEvents(),
     };
   }
 
@@ -192,6 +225,7 @@ export function createProviderRegistry(
     listProviders: () => [...ordered],
     getProvider,
     hasProvider,
+    resolveFallbackOrder,
     resolveActiveProviderId,
     getProviderSummary,
     discoverAll,
@@ -206,6 +240,10 @@ export function getDefaultProviderRegistry(): ProviderRegistry {
       createAnthropicApiAdapter(),
       createClaudeCliAdapter(),
       ...createTier1CliAdapters(),
+      createOllamaAdapter(),
+      createLmStudioAdapter(),
+      createLiteLlmAdapter(),
+      createOpenRouterAdapter(),
       createPanDevGatewayAdapter(),
     ]);
   }

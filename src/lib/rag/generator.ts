@@ -1,5 +1,23 @@
 import { SearchResult } from "@/types/skill";
-import { resolveActiveRegisteredProvider } from "@/lib/providers";
+import { getDefaultProviderRegistry } from "@/lib/providers";
+import type { ProviderRegistry } from "@/lib/providers/registry";
+import {
+  categorizeProviderError,
+  recordProviderEvent,
+} from "@/lib/providers/observability";
+import {
+  getProviderRoutingTags,
+  isRetryableProviderError,
+  resolveRoutingCandidates,
+  routingCapabilityLabel,
+} from "@/lib/providers/routing";
+import { getProviderSmokeTest } from "@/lib/providers/smoke-state";
+import type {
+  AiRuntimeProvider,
+  ProviderEventErrorCategory,
+  ProviderRoutingCapability,
+  ProviderSmokeState,
+} from "@/lib/providers/types";
 
 function buildSystemPrompt(results: SearchResult[]): string {
   if (results.length === 0) {
@@ -25,16 +43,72 @@ Answer the user's question using the retrieved skill documentation below. Always
 ${contextBlocks}`;
 }
 
+export interface GenerateStreamOptions {
+  capability?: ProviderRoutingCapability;
+  /** Whether local agent CLI providers may be used (loopback requests only). */
+  allowAgentCli?: boolean;
+  /** Registry override (tests); defaults to the shared provider registry. */
+  registry?: ProviderRegistry;
+}
+
+function currentSmokeState(providerId: string): ProviderSmokeState {
+  const last = getProviderSmokeTest(providerId);
+  if (!last) return "not_run";
+  return last.ok ? "passed" : "failed";
+}
+
+function resolveCandidates(
+  registry: ProviderRegistry,
+  capability: ProviderRoutingCapability,
+  allowAgentCli: boolean,
+): { adapters: AiRuntimeProvider[]; primary: AiRuntimeProvider } {
+  const { providerId: activeProviderId } = registry.resolveActiveProviderId();
+  const primary =
+    registry.getProvider(activeProviderId) ?? registry.listProviders()[0];
+  if (!primary) throw new Error("No AI providers are registered.");
+  const providers = registry.listProviders().map((adapter) => ({
+    id: adapter.id,
+    kind: adapter.kind,
+    routingTags: getProviderRoutingTags(adapter.id, adapter.kind),
+    canActivate: typeof adapter.generate === "function",
+  }));
+  const ids = resolveRoutingCandidates({
+    providers,
+    capability,
+    primaryId: activeProviderId,
+    fallbackOrder: registry.resolveFallbackOrder(),
+  });
+  const adapters: AiRuntimeProvider[] = [];
+  for (const id of ids) {
+    const adapter = registry.getProvider(id);
+    if (!adapter) continue;
+    if (adapter.kind === "agent_cli" && !allowAgentCli) continue;
+    adapters.push(adapter);
+  }
+  return { adapters, primary };
+}
+
 export async function* generateStream(
   query: string,
   results: SearchResult[],
+  options: GenerateStreamOptions = {},
 ): AsyncGenerator<string> {
+  const capability = options.capability ?? "default";
   const systemPrompt = buildSystemPrompt(results);
-  const { adapter } = resolveActiveRegisteredProvider();
+  const { adapters, primary } = resolveCandidates(
+    options.registry ?? getDefaultProviderRegistry(),
+    capability,
+    options.allowAgentCli ?? true,
+  );
 
-  if (typeof adapter.generate !== "function") {
+  if (adapters.length === 0) {
+    if (capability !== "default") {
+      throw new Error(
+        `No eligible provider is available for ${routingCapabilityLabel(capability)} routing.`,
+      );
+    }
     throw new Error(
-      `Active provider "${adapter.label}" does not support chat generation yet.`,
+      `Active provider "${primary.label}" does not support chat generation yet.`,
     );
   }
 
@@ -44,16 +118,63 @@ export async function* generateStream(
     score: r.score,
   }));
 
-  for await (const event of adapter.generate({
-    prompt: query,
-    context: systemPrompt,
-    citations,
-    timeoutMs: 90_000,
-  })) {
-    if (event.type === "text" && event.text) {
-      yield event.text;
-    } else if (event.type === "error") {
-      throw new Error(event.message);
+  for (let index = 0; index < adapters.length; index += 1) {
+    const adapter = adapters[index];
+    const hasNext = index < adapters.length - 1;
+    const startedAt = Date.now();
+    const smokeTestState = currentSmokeState(adapter.id);
+    let emitted = false;
+    let failure: { message: string; category: ProviderEventErrorCategory } | null =
+      null;
+    let retryable = true;
+
+    try {
+      for await (const event of adapter.generate!({
+        prompt: query,
+        context: systemPrompt,
+        citations,
+        timeoutMs: 90_000,
+      })) {
+        if (event.type === "text" && event.text) {
+          emitted = true;
+          yield event.text;
+        } else if (event.type === "error") {
+          retryable = isRetryableProviderError(event.code);
+          failure = {
+            message: event.message,
+            category: categorizeProviderError(event.code),
+          };
+          break;
+        }
+      }
+    } catch (err) {
+      failure = {
+        message: err instanceof Error ? err.message : "Unknown error",
+        category: "unknown",
+      };
     }
+
+    const latencyMs = Date.now() - startedAt;
+    if (!failure) {
+      recordProviderEvent({
+        providerId: adapter.id,
+        status: "success",
+        latencyMs,
+        smokeTestState,
+        capability,
+      });
+      return;
+    }
+
+    const willFallback = hasNext && retryable && !emitted;
+    recordProviderEvent({
+      providerId: adapter.id,
+      status: willFallback ? "fallback" : "error",
+      latencyMs,
+      errorCategory: failure.category,
+      smokeTestState,
+      capability,
+    });
+    if (!willFallback) throw new Error(failure.message);
   }
 }
