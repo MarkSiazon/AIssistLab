@@ -86,6 +86,11 @@ const localDeviceApiChecks = [
   ["/api/settings/browse?path=."],
   ["/api/settings/browse/search?q=demo"],
   ["/api/settings/native-folder"],
+  ["/api/settings/providers"],
+  ["/api/settings/providers/anthropic_api/status"],
+  ["/api/settings/providers/anthropic_api/test", { method: "POST", body: "{}" }],
+  ["/api/settings/providers/claude_code_cli/login", { method: "POST", body: "{}" }],
+  ["/api/settings/providers/active", { method: "POST", body: "{}" }],
   ["/api/skills"],
   ["/api/skills", { method: "POST", body: "{}" }],
   ["/api/skills/templates"],
@@ -681,6 +686,7 @@ async function runProductionSettingsInteractionSmoke(page, baseUrl) {
     await assertCurrentRouteDomCoverage(page, "production settings ready state", {
       buttonLabels: [
         "Refresh",
+        "Detect All",
         "Dismiss",
         "Import .env file",
         "Config Fields",
@@ -714,6 +720,7 @@ async function runProductionSettingsInteractionSmoke(page, baseUrl) {
     await assertCurrentRouteDomCoverage(page, "production settings refreshed state", {
       buttonLabels: [
         "Refresh",
+        "Detect All",
         "Dismiss",
         "Import .env file",
         "Config Fields",
@@ -852,6 +859,7 @@ async function runProductionSettingsInteractionSmoke(page, baseUrl) {
     await assertCurrentRouteDomCoverage(page, "production settings saved state", {
       buttonLabels: [
         "Refresh",
+        "Detect All",
         "Dismiss",
         "Import .env file",
         "Config Fields",

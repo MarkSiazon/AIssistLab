@@ -10,6 +10,7 @@ import { useSettingsIndexAction } from "@/hooks/useSettingsIndexAction";
 import { useSettingsPageUiState } from "@/hooks/useSettingsPageUiState";
 import { useSettingsPathValidation } from "@/hooks/useSettingsPathValidation";
 import { useSettingsPersistenceActions } from "@/hooks/useSettingsPersistenceActions";
+import { useSettingsProvidersState } from "@/hooks/useSettingsProvidersState";
 import { useSettingsReadinessState } from "@/hooks/useSettingsReadinessState";
 import { useSettingsRefreshCoordinator } from "@/hooks/useSettingsRefreshCoordinator";
 import { useSettingsSidePaneController } from "@/hooks/useSettingsSidePaneController";
@@ -27,6 +28,7 @@ export function useSettingsPageController() {
   const ui = useSettingsPageUiState();
   const workspace = useWorkspaceProfiles();
   const claude = useSettingsClaudeState();
+  const providers = useSettingsProvidersState();
   const readiness = useSettingsReadinessState();
   const pathValidation = useSettingsPathValidation();
   const defaultFieldValues = useMemo(() => getDefaultSettingsFieldValues(), []);
@@ -42,6 +44,7 @@ export function useSettingsPageController() {
     loadSettings: env.loadSettings,
     loadIndexStatus: readiness.loadIndexStatus,
     loadClaudeStatus: claude.loadClaudeStatus,
+    loadProviders: providers.loadProviders,
     loadDoctorReport: readiness.loadDoctorReport,
     loadRuntimeStatus: readiness.loadRuntimeStatus,
     loadChatReadiness: readiness.loadChatReadiness,
@@ -176,6 +179,18 @@ export function useSettingsPageController() {
     },
     mainPaneProps: {
       tab: ui.tab,
+      providersRegistry: providers.providersRegistry,
+      providersLoading: providers.providersLoading,
+      detectingProviderId: providers.detectingProviderId,
+      testingProviderId: providers.testingProviderId,
+      loginProviderId: providers.loginProviderId,
+      activatingProviderId: providers.activatingProviderId,
+      selectedProviderId: providers.selectedProviderId,
+      providersError: providers.providersError,
+      providerNotice: providers.providerNotice,
+      claudeActionLoading: claude.claudeActionLoading,
+      claudeTestLoading: claude.claudeTestLoading,
+      profileActionsDisabled: claudeDerived.profileActionsDisabled,
       workspaceProfileName: workspace.workspaceProfileName,
       workspaceProfiles: workspace.workspaceProfiles,
       configSections: CONFIG_SECTIONS,
@@ -185,6 +200,35 @@ export function useSettingsPageController() {
       formatPath: displaySettingsPath,
       renderField,
       onTabChange: ui.setTab,
+      onSelectProvider: providers.setSelectedProviderId,
+      onDetectAllProviders: () => providers.loadProviders(true),
+      onDetectProvider: providers.detectProvider,
+      onOpenProviderLogin: (providerId: string) => {
+        if (providerId === "claude_code_cli") {
+          void claudeActions.openClaudeLogin();
+          return;
+        }
+        void providers.openProviderLogin(providerId);
+      },
+      onTestProvider: (providerId: string) => {
+        if (providerId === "claude_code_cli") {
+          void claudeActions.testClaudeCli();
+          return;
+        }
+        void providers.testProvider(providerId, undefined, () => {
+          refresh.refreshDoctor();
+        });
+      },
+      onSetActiveProvider: (providerId: string) => {
+        void providers.activateProvider(providerId, () => {
+          refresh.refreshActions.settings?.();
+          refresh.refreshActions.runtime?.();
+          refresh.refreshActions.chat?.();
+          refresh.refreshActions.doctor?.();
+          refresh.refreshActions.claude?.();
+          refresh.refreshActions.release?.();
+        });
+      },
       onWorkspaceProfileNameChange: workspace.setWorkspaceProfileName,
       onSaveWorkspaceProfile: workspaceActions.saveWorkspaceProfile,
       onApplyWorkspaceProfile: workspaceActions.applyWorkspaceProfile,

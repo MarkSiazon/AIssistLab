@@ -3,6 +3,7 @@ import type { LlmProvider } from "@/lib/rag/llm-types";
 
 export interface ChatReadinessInput {
   provider: LlmProvider;
+  activeProviderId?: string;
   claudeCliEnabled: boolean;
   index: PublicIndexState;
   apiKey: string | undefined;
@@ -21,11 +22,14 @@ function isPlaceholderApiKey(value: string | undefined): boolean {
 
 export function getChatReadiness({
   provider,
+  activeProviderId,
   claudeCliEnabled,
   index,
   apiKey,
 }: ChatReadinessInput): ChatReadiness {
-  if (provider === "anthropic_api" && isPlaceholderApiKey(apiKey)) {
+  const effectiveProvider = activeProviderId || provider;
+
+  if (effectiveProvider === "anthropic_api" && isPlaceholderApiKey(apiKey)) {
     return {
       canSend: false,
       blockingReason: "ANTHROPIC_API_KEY is not configured.",
@@ -34,7 +38,7 @@ export function getChatReadiness({
     };
   }
 
-  if (provider === "claude_code_cli" && !claudeCliEnabled) {
+  if (effectiveProvider === "claude_code_cli" && !claudeCliEnabled) {
     return {
       canSend: false,
       blockingReason: "Local Claude CLI mode is disabled.",

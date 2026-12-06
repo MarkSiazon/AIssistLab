@@ -4,7 +4,14 @@ import {
   postJson,
   requestJsonWithFetcher,
 } from "@/lib/api/client";
-import { API_ROUTES, apiSettingsPathExistsRoute } from "@/lib/routes/api-routes";
+import {
+  API_ROUTES,
+  apiSettingsPathExistsRoute,
+  apiSettingsProviderLoginRoute,
+  apiSettingsProvidersRoute,
+  apiSettingsProviderStatusRoute,
+  apiSettingsProviderTestRoute,
+} from "@/lib/routes/api-routes";
 import type {
   ActiveRuntimeProviderStatus,
   ApiErrorPayload,
@@ -13,10 +20,16 @@ import type {
   ClaudeProfileActionInput,
   FirstRunChatStatus,
   OpenClaudeLoginResponse,
+  ProviderLoginLaunchResult,
+  ProviderRegistryResponse,
+  ProviderSelectionPayload,
+  ProviderSmokeTestResult,
+  ProviderSummary,
   PublicIndexState,
   ReleaseReadinessReport,
   SaveSettingsFieldsInput,
   SaveSettingsResponse,
+  SetActiveProviderResponse,
   SettingsEnvData,
   SettingsFetcher,
   SetupDoctorReport,
@@ -144,6 +157,69 @@ export async function fetchClaudeCliStatus(
     API_ROUTES.settingsClaudeCli,
     undefined,
     "Unable to load Claude CLI status",
+  );
+}
+
+export async function fetchProvidersRegistry(
+  forceRefresh = false,
+  fetcher: SettingsFetcher = fetch,
+): Promise<ProviderRegistryResponse> {
+  return requestJsonWithFetcher<ProviderRegistryResponse>(
+    fetcher,
+    apiSettingsProvidersRoute(forceRefresh),
+    undefined,
+    "Unable to load AI providers",
+  );
+}
+
+export async function fetchProviderStatus(
+  providerId: string,
+  forceRefresh = false,
+  fetcher: SettingsFetcher = fetch,
+): Promise<ProviderSummary> {
+  return requestJsonWithFetcher<ProviderSummary>(
+    fetcher,
+    apiSettingsProviderStatusRoute(providerId, forceRefresh),
+    undefined,
+    "Unable to load provider status",
+  );
+}
+
+export async function testRegisteredProvider(
+  providerId: string,
+  selection?: ProviderSelectionPayload,
+  fetcher: SettingsFetcher = fetch,
+): Promise<ProviderSmokeTestResult> {
+  return requestJsonWithFetcher<ProviderSmokeTestResult>(
+    fetcher,
+    apiSettingsProviderTestRoute(providerId),
+    postJson(selection ? { selection } : {}),
+    "Provider smoke test failed",
+  );
+}
+
+export async function openRegisteredProviderLogin(
+  providerId: string,
+  selection?: ProviderSelectionPayload,
+  fetcher: SettingsFetcher = fetch,
+): Promise<ProviderLoginLaunchResult> {
+  return requestJsonWithFetcher<ProviderLoginLaunchResult>(
+    fetcher,
+    apiSettingsProviderLoginRoute(providerId),
+    postJson(selection ? { selection } : {}),
+    "Unable to open provider login",
+  );
+}
+
+export async function setActiveRegisteredProvider(
+  providerId: string,
+  fetcher: SettingsFetcher = fetch,
+): Promise<SetActiveProviderResponse> {
+  return requestJsonWithFetcher<SetActiveProviderResponse>(
+    fetcher,
+    API_ROUTES.settingsProvidersActive,
+    postJson({ providerId }),
+    "Unable to switch active provider",
   );
 }
 

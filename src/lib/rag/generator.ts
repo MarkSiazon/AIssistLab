@@ -1,29 +1,5 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { SearchResult } from "@/types/skill";
-import {
-  getLlmProvider,
-  runClaudeCliPrompt,
-} from "@/lib/rag/llm-config";
-import { getRuntimeProviderValue } from "@/lib/settings/runtime-config";
-
-let anthropic: Anthropic | null = null;
-let anthropicApiKey: string | null = null;
-
-function getAnthropicClient(): Anthropic {
-  const apiKey = getRuntimeProviderValue("ANTHROPIC_API_KEY");
-
-  if (!apiKey || apiKey === "your-api-key-here" || apiKey === "sk-ant-...") {
-    throw new Error(
-      "ANTHROPIC_API_KEY is not configured. Add a valid API key or switch LLM_PROVIDER to claude_code_cli for local CLI mode.",
-    );
-  }
-
-  if (!anthropic || anthropicApiKey !== apiKey) {
-    anthropic = new Anthropic({ apiKey });
-    anthropicApiKey = apiKey;
-  }
-  return anthropic;
-}
+import { resolveActiveRegisteredProvider } from "@/lib/providers";
 
 function buildSystemPrompt(results: SearchResult[]): string {
   if (results.length === 0) {
@@ -54,26 +30,30 @@ export async function* generateStream(
   results: SearchResult[],
 ): AsyncGenerator<string> {
   const systemPrompt = buildSystemPrompt(results);
+  const { adapter } = resolveActiveRegisteredProvider();
 
-  if (getLlmProvider() === "claude_code_cli") {
-    const response = await runClaudeCliPrompt(query, systemPrompt);
-    if (response) yield response;
-    return;
+  if (typeof adapter.generate !== "function") {
+    throw new Error(
+      `Active provider "${adapter.label}" does not support chat generation yet.`,
+    );
   }
 
-  const stream = getAnthropicClient().messages.stream({
-    model: "claude-sonnet-4-6",
-    max_tokens: 1024,
-    system: systemPrompt,
-    messages: [{ role: "user", content: query }],
-  });
+  const citations = results.map((r) => ({
+    source: r.chunk.skillName,
+    section: r.chunk.sourceLines,
+    score: r.score,
+  }));
 
-  for await (const event of stream) {
-    if (
-      event.type === "content_block_delta" &&
-      event.delta.type === "text_delta"
-    ) {
-      yield event.delta.text;
+  for await (const event of adapter.generate({
+    prompt: query,
+    context: systemPrompt,
+    citations,
+    timeoutMs: 90_000,
+  })) {
+    if (event.type === "text" && event.text) {
+      yield event.text;
+    } else if (event.type === "error") {
+      throw new Error(event.message);
     }
   }
 }

@@ -1,4 +1,5 @@
 import { getChatReadiness, type ChatReadiness } from "@/lib/chat/readiness";
+import { getDefaultProviderRegistry } from "@/lib/providers";
 import {
   getLastClaudeCliTest,
   getLlmProvider,
@@ -22,6 +23,7 @@ export interface CurrentChatStatusOptions {
 
 export interface CurrentChatStatus extends ChatReadiness {
   provider: LlmProvider;
+  activeProviderId: string;
   runtimeSource: ActiveRuntimeProviderStatus["source"];
   claudeCliEnabled: boolean;
   index: PublicIndexState;
@@ -44,10 +46,13 @@ export async function getCurrentChatStatus({
 }: CurrentChatStatusOptions = {}): Promise<CurrentChatStatus> {
   const runtimeStatus = getActiveRuntimeProviderStatus();
   const provider = getLlmProvider();
+  const { providerId: activeProviderId } =
+    getDefaultProviderRegistry().resolveActiveProviderId();
   const claudeCliEnabled = isClaudeCliEnabled();
   const resolvedIndex = index ?? (await getIndexStatus());
   const readiness = getChatReadiness({
     provider,
+    activeProviderId,
     claudeCliEnabled,
     index: resolvedIndex,
     apiKey: getRuntimeProviderValue("ANTHROPIC_API_KEY"),
@@ -55,6 +60,7 @@ export async function getCurrentChatStatus({
 
   return {
     provider,
+    activeProviderId,
     runtimeSource: runtimeStatus.source,
     claudeCliEnabled,
     index: resolvedIndex,

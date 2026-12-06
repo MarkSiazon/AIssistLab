@@ -15,6 +15,8 @@ export const API_ROUTES = {
   settingsDoctor: "/api/settings/doctor",
   settingsNativeFolder: "/api/settings/native-folder",
   settingsPathExists: "/api/settings/path-exists",
+  settingsProviders: "/api/settings/providers",
+  settingsProvidersActive: "/api/settings/providers/active",
   settingsRuntime: "/api/settings/runtime",
   skills: "/api/skills",
   skillsGuidedDraft: "/api/skills/guided/draft",
@@ -43,4 +45,26 @@ export function apiSettingsNativeFolderRoute(params: URLSearchParams): string {
 
 export function apiSettingsPathExistsRoute(path: string): string {
   return `${API_ROUTES.settingsPathExists}?path=${encodeURIComponent(path)}`;
+}
+
+export function apiSettingsProvidersRoute(forceRefresh = false): string {
+  return forceRefresh
+    ? `${API_ROUTES.settingsProviders}?refresh=1`
+    : API_ROUTES.settingsProviders;
+}
+
+export function apiSettingsProviderStatusRoute(
+  providerId: string,
+  forceRefresh = false,
+): string {
+  const base = `${API_ROUTES.settingsProviders}/${encodeURIComponent(providerId)}/status`;
+  return forceRefresh ? `${base}?refresh=1` : base;
+}
+
+export function apiSettingsProviderTestRoute(providerId: string): string {
+  return `${API_ROUTES.settingsProviders}/${encodeURIComponent(providerId)}/test`;
+}
+
+export function apiSettingsProviderLoginRoute(providerId: string): string {
+  return `${API_ROUTES.settingsProviders}/${encodeURIComponent(providerId)}/login`;
 }
