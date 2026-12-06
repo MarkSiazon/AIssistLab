@@ -1859,13 +1859,22 @@ async function runMockedSettingsClaudeActionsSmoke(page, baseUrl) {
       ),
       clickEnabledLocator(claudeRefreshButton, "Claude status refresh button"),
     ]);
-    await clickButton(page, "Open Login");
+    await clickEnabledLocator(
+      claudePanel.getByRole("button", { name: "Open Login", exact: true }).first(),
+      "Claude Open Login button",
+    );
     await expectText(page, "Opened claude auth login.");
     await clickButton(page, "Dismiss");
-    await clickButton(page, "Test CLI");
+    await clickEnabledLocator(
+      claudePanel.getByRole("button", { name: "Test CLI", exact: true }).first(),
+      "Claude Test CLI button",
+    );
     await expectText(page, "Claude CLI test passed.");
     await expectText(page, "Test passed: OK");
-    await clickButton(page, "Test CLI");
+    await clickEnabledLocator(
+      claudePanel.getByRole("button", { name: "Test CLI", exact: true }).first(),
+      "Claude Test CLI button",
+    );
     await expectText(page, "Smoke Claude CLI test failed.");
     await expectText(page, "Test: Failed - Smoke Claude CLI test failed.");
     await markButtonLocatorCovered(

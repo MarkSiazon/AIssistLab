@@ -16,6 +16,7 @@ export const API_ROUTES = {
   settingsNativeFolder: "/api/settings/native-folder",
   settingsPathExists: "/api/settings/path-exists",
   settingsProviders: "/api/settings/providers",
+  settingsProvidersActive: "/api/settings/providers/active",
   settingsRuntime: "/api/settings/runtime",
   skills: "/api/skills",
   skillsGuidedDraft: "/api/skills/guided/draft",
@@ -58,4 +59,12 @@ export function apiSettingsProviderStatusRoute(
 ): string {
   const base = `${API_ROUTES.settingsProviders}/${encodeURIComponent(providerId)}/status`;
   return forceRefresh ? `${base}?refresh=1` : base;
+}
+
+export function apiSettingsProviderTestRoute(providerId: string): string {
+  return `${API_ROUTES.settingsProviders}/${encodeURIComponent(providerId)}/test`;
+}
+
+export function apiSettingsProviderLoginRoute(providerId: string): string {
+  return `${API_ROUTES.settingsProviders}/${encodeURIComponent(providerId)}/login`;
 }

@@ -43,6 +43,14 @@ type ProviderErrorCode =
   | "local_only_required"
   | "production_rejected";
 
+export type SmokeTestFailureCategory =
+  | "missing_executable"
+  | "not_signed_in"
+  | "permission_required"
+  | "policy_blocked"
+  | "timeout"
+  | "unknown";
+
 export type ProviderAuthState =
   | "signed_in"
   | "not_signed_in"
@@ -90,13 +98,14 @@ export interface SmokeTestResult {
   providerId: string;
   ok: boolean;
   status: "passed" | "failed" | "blocked" | "timeout" | "unknown";
+  errorCategory?: SmokeTestFailureCategory;
   message: string;
   outputPreview?: string;
   testedAt: string;
   configFingerprint: string;
 }
 
-interface GenerateInput {
+export interface GenerateInput {
   prompt: string;
   context: string;
   citations: Array<{ source: string; section?: string; score?: number }>;
@@ -104,7 +113,7 @@ interface GenerateInput {
   abortSignal?: AbortSignal;
 }
 
-type GenerateEvent =
+export type GenerateEvent =
   | { type: "text"; text: string }
   | { type: "citation"; source: string; section?: string; score?: number }
   | { type: "status"; message: string }
@@ -141,6 +150,9 @@ export interface PublicProviderSummary {
   status: ProviderStatusValue;
   authState: ProviderAuthState;
   smokeState: ProviderSmokeState;
+  supportsTest: boolean;
+  supportsLogin: boolean;
+  canActivate: boolean;
   commandSource: ProviderCommandSource;
   commandSourceLabel: string;
   commandDisplay?: string;
@@ -150,6 +162,7 @@ export interface PublicProviderSummary {
   warnings: string[];
   capabilities: ProviderCapability[];
   sanitizedDetails?: Record<string, string | number | boolean | null>;
+  lastSmokeTest?: SmokeTestResult | null;
   checkedAt: string;
 }
 

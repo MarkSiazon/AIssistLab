@@ -1,5 +1,6 @@
 "use client";
 
+import type { ProviderActionNotice } from "@/hooks/useSettingsProvidersState";
 import type {
   ProviderRegistryResponse,
   ProviderSummary,
@@ -19,32 +20,42 @@ interface AiProvidersPanelProps {
   registry: ProviderRegistryResponse | null;
   loading: boolean;
   detectingProviderId: string | null;
+  testingProviderId: string | null;
+  loginProviderId: string | null;
+  activatingProviderId: string | null;
   selectedProviderId: string | null;
   error: string | null;
+  notice: ProviderActionNotice | null;
   claudeActionLoading: boolean;
   claudeTestLoading: boolean;
   profileActionsDisabled: boolean;
   onSelectProvider: (providerId: string) => void;
   onDetectAll: () => void;
   onDetectProvider: (providerId: string) => void;
-  onOpenClaudeLogin: () => void;
-  onTestClaudeCli: () => void;
+  onOpenProviderLogin: (providerId: string) => void;
+  onTestProvider: (providerId: string) => void;
+  onSetActiveProvider: (providerId: string) => void;
 }
 
 export function AiProvidersPanel({
   registry,
   loading,
   detectingProviderId,
+  testingProviderId,
+  loginProviderId,
+  activatingProviderId,
   selectedProviderId,
   error,
+  notice,
   claudeActionLoading,
   claudeTestLoading,
   profileActionsDisabled,
   onSelectProvider,
   onDetectAll,
   onDetectProvider,
-  onOpenClaudeLogin,
-  onTestClaudeCli,
+  onOpenProviderLogin,
+  onTestProvider,
+  onSetActiveProvider,
 }: AiProvidersPanelProps) {
   const providers = registry?.providers ?? [];
   const activeProvider =
@@ -69,8 +80,9 @@ export function AiProvidersPanel({
             AI Providers
           </h2>
           <p className="settings-providers-subtitle">
-            Local runtime discovery and sanitized readiness checks. Passive
-            discovery never runs login or generation automatically.
+            Local runtime discovery, explicit smoke tests, and active provider
+            switching. Passive discovery never runs login or generation
+            automatically.
           </p>
         </div>
         <button
@@ -84,8 +96,24 @@ export function AiProvidersPanel({
       </div>
 
       {error && (
-        <div className="settings-providers-alert settings-providers-alert-error" role="status">
+        <div
+          className="settings-providers-alert settings-providers-alert-error"
+          role="status"
+        >
           {error}
+        </div>
+      )}
+
+      {!error && notice && (
+        <div
+          className={`settings-providers-alert ${
+            notice.tone === "error"
+              ? "settings-providers-alert-error"
+              : "settings-providers-alert-ok"
+          }`}
+          role="status"
+        >
+          {notice.text}
         </div>
       )}
 
@@ -128,6 +156,29 @@ export function AiProvidersPanel({
               const isSelected = selectedProvider?.id === provider.id;
               const isDetecting = detectingProviderId === provider.id;
               const isClaudeCli = provider.id === "claude_code_cli";
+              const isPanDev = provider.id === "pandev_gateway";
+              const isAnthropicApi = provider.id === "anthropic_api";
+
+              const isOpeningLogin = isClaudeCli
+                ? claudeActionLoading
+                : loginProviderId === provider.id;
+              const isTesting = isClaudeCli
+                ? claudeTestLoading
+                : testingProviderId === provider.id;
+              const isActivating = activatingProviderId === provider.id;
+
+              const canOpenLogin =
+                provider.supportsLogin &&
+                provider.installed &&
+                (!isClaudeCli || !profileActionsDisabled);
+              const canTest =
+                provider.supportsTest &&
+                (provider.installed || isPanDev) &&
+                (!isClaudeCli || !profileActionsDisabled);
+              const canSetActive =
+                !provider.active &&
+                provider.canActivate &&
+                (provider.installed || isPanDev || isAnthropicApi);
 
               return (
                 <article
@@ -199,55 +250,50 @@ export function AiProvidersPanel({
                     </button>
                     <button
                       type="button"
-                      onClick={isClaudeCli ? onOpenClaudeLogin : undefined}
-                      disabled={
-                        !isClaudeCli ||
-                        !provider.installed ||
-                        claudeActionLoading ||
-                        profileActionsDisabled
-                      }
+                      onClick={() => onOpenProviderLogin(provider.id)}
+                      disabled={!canOpenLogin || isOpeningLogin}
                       title={
-                        isClaudeCli
-                          ? "Open local Claude login flow"
-                          : "Provider login helpers arrive in V2.2"
+                        !provider.supportsLogin
+                          ? `${provider.label} uses API key or router configuration instead of interactive CLI login`
+                          : !provider.installed
+                            ? `Install ${provider.label} before opening login`
+                            : `Open ${provider.label} login flow`
                       }
                       className="ui-button ui-button-secondary settings-provider-action text-xs"
                     >
-                      {isClaudeCli && claudeActionLoading
-                        ? "Opening..."
-                        : "Open Login"}
+                      {isOpeningLogin ? "Opening..." : "Open Login"}
                     </button>
                     <button
                       type="button"
-                      onClick={isClaudeCli ? onTestClaudeCli : undefined}
-                      disabled={
-                        !isClaudeCli ||
-                        !provider.installed ||
-                        claudeTestLoading ||
-                        profileActionsDisabled
-                      }
+                      onClick={() => onTestProvider(provider.id)}
+                      disabled={!canTest || isTesting}
                       title={
-                        isClaudeCli
-                          ? "Run Claude CLI smoke test"
-                          : "Multi-provider smoke tests arrive in V2.2"
+                        canTest
+                          ? `Run ${provider.label} smoke test`
+                          : `Install or configure ${provider.label} before running Test`
                       }
                       className="ui-button ui-button-secondary settings-provider-action text-xs"
                     >
-                      {isClaudeCli && claudeTestLoading
-                        ? "Testing..."
-                        : "Test"}
+                      {isTesting ? "Testing..." : "Test"}
                     </button>
                     <button
                       type="button"
-                      disabled
+                      onClick={() => onSetActiveProvider(provider.id)}
+                      disabled={!canSetActive || isActivating}
                       title={
                         provider.active
                           ? "Currently active provider"
-                          : "Registry-backed active provider switching arrives in V2.3"
+                          : canSetActive
+                            ? `Switch active chat provider to ${provider.label}`
+                            : `Install or configure ${provider.label} before activating`
                       }
                       className="ui-button ui-button-secondary settings-provider-action text-xs"
                     >
-                      {provider.active ? "Active" : "Set Active"}
+                      {isActivating
+                        ? "Activating..."
+                        : provider.active
+                          ? "Active"
+                          : "Set Active"}
                     </button>
                   </div>
                 </article>
@@ -304,6 +350,16 @@ export function AiProvidersPanel({
                 {selectedProvider.message}
               </p>
 
+              {selectedProvider.lastSmokeTest && (
+                <p className="settings-provider-details-message">
+                  Last smoke test ({selectedProvider.lastSmokeTest.status}
+                  {selectedProvider.lastSmokeTest.errorCategory
+                    ? ` · ${selectedProvider.lastSmokeTest.errorCategory}`
+                    : ""}
+                  ): {selectedProvider.lastSmokeTest.message}
+                </p>
+              )}
+
               {selectedProvider.suggestedFix && (
                 <p className="settings-provider-details-fix">
                   Next action: {selectedProvider.suggestedFix}
@@ -335,7 +391,9 @@ export function AiProvidersPanel({
         </>
       ) : (
         <div className="settings-providers-loading" role="status">
-          {loading ? "Detecting local AI providers..." : "Provider registry unavailable."}
+          {loading
+            ? "Detecting local AI providers..."
+            : "Provider registry unavailable."}
         </div>
       )}
     </section>

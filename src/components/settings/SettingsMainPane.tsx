@@ -8,6 +8,7 @@ import { RawEnvPanel } from "@/components/settings/RawEnvPanel";
 import { SettingsPathBadge } from "@/components/settings/SettingsFieldRenderer";
 import { SettingsTabs, type SettingsTab } from "@/components/settings/SettingsTabs";
 import { WorkspaceProfilesPanel } from "@/components/settings/WorkspaceProfilesPanel";
+import type { ProviderActionNotice } from "@/hooks/useSettingsProvidersState";
 import type { ProviderRegistryResponse } from "@/lib/settings/client-api";
 import type { SettingsConfigField } from "@/lib/ui/settings-active-values-panel";
 import type { SettingsConfigSection } from "@/lib/ui/settings-config-fields-panel";
@@ -19,8 +20,12 @@ interface SettingsMainPaneProps {
   providersRegistry: ProviderRegistryResponse | null;
   providersLoading: boolean;
   detectingProviderId: string | null;
+  testingProviderId: string | null;
+  loginProviderId: string | null;
+  activatingProviderId: string | null;
   selectedProviderId: string | null;
   providersError: string | null;
+  providerNotice: ProviderActionNotice | null;
   claudeActionLoading: boolean;
   claudeTestLoading: boolean;
   profileActionsDisabled: boolean;
@@ -36,8 +41,9 @@ interface SettingsMainPaneProps {
   onSelectProvider: (providerId: string) => void;
   onDetectAllProviders: () => void;
   onDetectProvider: (providerId: string) => void;
-  onOpenClaudeLogin: () => void;
-  onTestClaudeCli: () => void;
+  onOpenProviderLogin: (providerId: string) => void;
+  onTestProvider: (providerId: string) => void;
+  onSetActiveProvider: (providerId: string) => void;
   onWorkspaceProfileNameChange: (value: string) => void;
   onSaveWorkspaceProfile: () => void;
   onApplyWorkspaceProfile: (profile: SettingsWorkspaceProfile) => void;
@@ -58,8 +64,12 @@ export function SettingsMainPane({
   providersRegistry,
   providersLoading,
   detectingProviderId,
+  testingProviderId,
+  loginProviderId,
+  activatingProviderId,
   selectedProviderId,
   providersError,
+  providerNotice,
   claudeActionLoading,
   claudeTestLoading,
   profileActionsDisabled,
@@ -75,8 +85,9 @@ export function SettingsMainPane({
   onSelectProvider,
   onDetectAllProviders,
   onDetectProvider,
-  onOpenClaudeLogin,
-  onTestClaudeCli,
+  onOpenProviderLogin,
+  onTestProvider,
+  onSetActiveProvider,
   onWorkspaceProfileNameChange,
   onSaveWorkspaceProfile,
   onApplyWorkspaceProfile,
@@ -98,16 +109,21 @@ export function SettingsMainPane({
               registry={providersRegistry}
               loading={providersLoading}
               detectingProviderId={detectingProviderId}
+              testingProviderId={testingProviderId}
+              loginProviderId={loginProviderId}
+              activatingProviderId={activatingProviderId}
               selectedProviderId={selectedProviderId}
               error={providersError}
+              notice={providerNotice}
               claudeActionLoading={claudeActionLoading}
               claudeTestLoading={claudeTestLoading}
               profileActionsDisabled={profileActionsDisabled}
               onSelectProvider={onSelectProvider}
               onDetectAll={onDetectAllProviders}
               onDetectProvider={onDetectProvider}
-              onOpenClaudeLogin={onOpenClaudeLogin}
-              onTestClaudeCli={onTestClaudeCli}
+              onOpenProviderLogin={onOpenProviderLogin}
+              onTestProvider={onTestProvider}
+              onSetActiveProvider={onSetActiveProvider}
             />
 
             <WorkspaceProfilesPanel

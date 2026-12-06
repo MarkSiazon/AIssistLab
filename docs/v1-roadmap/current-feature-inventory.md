@@ -41,6 +41,9 @@ Current Settings APIs:
 - `GET /api/settings/claude-project`
 - `GET /api/settings/providers`
 - `GET /api/settings/providers/:providerId/status`
+- `POST /api/settings/providers/:providerId/test`
+- `POST /api/settings/providers/:providerId/login`
+- `POST /api/settings/providers/active`
 - `GET /api/release/readiness`
 
 ## Claude Provider Modes

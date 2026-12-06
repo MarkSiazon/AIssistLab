@@ -2,9 +2,11 @@ import os from "node:os";
 import { sanitizeClaudeDisplayText } from "@/lib/claude/discovery";
 import type {
   AiProviderKind,
+  LoginLaunchResult,
   ProviderCommandSource,
   PublicProviderOutput,
   PublicProviderSummary,
+  SmokeTestResult,
 } from "@/lib/providers/types";
 
 const SENSITIVE_KEY_PATTERN =
@@ -113,7 +115,7 @@ export function sanitizeProviderValue(
   };
 }
 
-function sanitizeProviderDetails(
+export function sanitizeProviderDetails(
   details: Record<string, string | number | boolean | null> | undefined,
   env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
 ): Record<string, string | number | boolean | null> | undefined {
@@ -160,6 +162,33 @@ export function getCommandSourceLabel(
   }
 }
 
+export function sanitizeSmokeTestResult(
+  result: SmokeTestResult,
+  env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
+): SmokeTestResult {
+  const preview = result.outputPreview
+    ? sanitizeProviderText(result.outputPreview, env).slice(0, 200)
+    : undefined;
+  return {
+    ...result,
+    message: sanitizeProviderText(result.message, env),
+    outputPreview: preview || undefined,
+  };
+}
+
+export function sanitizeLoginLaunchResult(
+  result: LoginLaunchResult,
+  env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
+): LoginLaunchResult {
+  return {
+    ...result,
+    commandDisplay: sanitizeProviderText(result.commandDisplay, env),
+    message: result.message
+      ? sanitizeProviderText(result.message, env)
+      : undefined,
+  };
+}
+
 export function sanitizeProviderSummary(
   summary: PublicProviderSummary,
   env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
@@ -179,5 +208,8 @@ export function sanitizeProviderSummary(
       : undefined,
     warnings: summary.warnings.map((w) => sanitizeProviderText(w, env)),
     sanitizedDetails: sanitizeProviderDetails(summary.sanitizedDetails, env),
+    lastSmokeTest: summary.lastSmokeTest
+      ? sanitizeSmokeTestResult(summary.lastSmokeTest, env)
+      : summary.lastSmokeTest,
   };
 }

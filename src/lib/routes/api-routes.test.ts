@@ -4,8 +4,10 @@ import {
   apiSettingsBrowseRoute,
   apiSettingsNativeFolderRoute,
   apiSettingsPathExistsRoute,
+  apiSettingsProviderLoginRoute,
   apiSettingsProvidersRoute,
   apiSettingsProviderStatusRoute,
+  apiSettingsProviderTestRoute,
   apiSkillRestoreRoute,
   apiSkillRoute,
 } from "@/lib/routes/api-routes";
@@ -23,6 +25,10 @@ assert.equal(
 );
 assert.equal(API_ROUTES.settingsClaudeProject, "/api/settings/claude-project");
 assert.equal(API_ROUTES.settingsProviders, "/api/settings/providers");
+assert.equal(
+  API_ROUTES.settingsProvidersActive,
+  "/api/settings/providers/active",
+);
 assert.equal(API_ROUTES.skills, "/api/skills");
 assert.equal(API_ROUTES.skillsTemplates, "/api/skills/templates");
 assert.equal(API_ROUTES.releaseReadiness, "/api/release/readiness");
@@ -67,6 +73,14 @@ assert.equal(
   apiSettingsProviderStatusRoute("gemini cli", true),
   "/api/settings/providers/gemini%20cli/status?refresh=1",
 );
+assert.equal(
+  apiSettingsProviderTestRoute("pandev_gateway"),
+  "/api/settings/providers/pandev_gateway/test",
+);
+assert.equal(
+  apiSettingsProviderLoginRoute("codex_cli"),
+  "/api/settings/providers/codex_cli/login",
+);
 
 const params = new URLSearchParams({ field: "WORKSPACE_ROOT" });
 assert.equal(
@@ -93,7 +107,9 @@ assert.deepEqual(
 assert.deepEqual(
   handlerRoutes.filter((route) => route.includes(":")).sort(),
   [
+    "/api/settings/providers/:providerId/login",
     "/api/settings/providers/:providerId/status",
+    "/api/settings/providers/:providerId/test",
     "/api/skills/:skillName",
     "/api/skills/:skillName/restore",
   ],

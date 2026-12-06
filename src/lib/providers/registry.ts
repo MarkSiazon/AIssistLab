@@ -5,14 +5,20 @@ import { createTier1CliAdapters } from "@/lib/providers/adapters/cli-adapter";
 import { createPanDevGatewayAdapter } from "@/lib/providers/adapters/pandev-gateway";
 import {
   getCommandSourceLabel,
+  sanitizeLoginLaunchResult,
   sanitizeProviderSummary,
+  sanitizeSmokeTestResult,
 } from "@/lib/providers/sanitize";
+import { getProviderSmokeTest } from "@/lib/providers/smoke-state";
 import type {
   ActiveProviderSource,
   AiRuntimeProvider,
+  LoginLaunchResult,
   ProviderDiscoveryOptions,
+  ProviderSelection,
   PublicProviderRegistryResponse,
   PublicProviderSummary,
+  SmokeTestResult,
 } from "@/lib/providers/types";
 
 interface ActiveProviderResolution {
@@ -71,15 +77,15 @@ export function createProviderRegistry(
   function resolveActiveProviderId(
     env?: NodeJS.ProcessEnv | Record<string, string | undefined>,
   ): ActiveProviderResolution {
-    const aiProvider = (env ? env.AI_PROVIDER : process.env.AI_PROVIDER)?.trim();
+    const aiProvider = (
+      env ? env.AI_PROVIDER : getRuntimeProviderValue("AI_PROVIDER")
+    )?.trim();
     if (aiProvider && map.has(aiProvider)) {
       return { providerId: aiProvider, source: "ai_provider" };
     }
 
     const llmProvider = (
-      env
-        ? env.LLM_PROVIDER
-        : getRuntimeProviderValue("LLM_PROVIDER")
+      env ? env.LLM_PROVIDER : getRuntimeProviderValue("LLM_PROVIDER")
     )?.trim();
 
     if (llmProvider === "claude_code_cli" && map.has("claude_code_cli")) {
@@ -118,6 +124,9 @@ export function createProviderRegistry(
       status: status.status,
       authState: status.authState,
       smokeState: status.smokeState,
+      supportsTest: typeof adapter.test === "function",
+      supportsLogin: typeof adapter.openLogin === "function",
+      canActivate: typeof adapter.generate === "function",
       commandSource: discovery.commandSource,
       commandSourceLabel: getCommandSourceLabel(
         discovery.commandSource,
@@ -130,6 +139,7 @@ export function createProviderRegistry(
       warnings: discovery.warnings,
       capabilities: [...status.capabilities],
       sanitizedDetails: status.sanitizedDetails,
+      lastSmokeTest: getProviderSmokeTest(adapter.id),
       checkedAt,
     };
 
@@ -213,4 +223,55 @@ export async function getRegisteredProviderStatus(
   options?: ProviderDiscoveryOptions,
 ): Promise<PublicProviderSummary | null> {
   return getDefaultProviderRegistry().getProviderSummary(providerId, options);
+}
+
+export async function runRegisteredProviderTest(
+  providerId: string,
+  selection?: ProviderSelection,
+): Promise<SmokeTestResult | null> {
+  const adapter = getDefaultProviderRegistry().getProvider(providerId);
+  if (!adapter) return null;
+  if (typeof adapter.test !== "function") {
+    throw new Error(`Provider "${providerId}" does not support smoke tests.`);
+  }
+  const result = await adapter.test(selection);
+  return sanitizeSmokeTestResult(result);
+}
+
+export async function launchRegisteredProviderLogin(
+  providerId: string,
+  selection?: ProviderSelection,
+): Promise<LoginLaunchResult | null> {
+  const adapter = getDefaultProviderRegistry().getProvider(providerId);
+  if (!adapter) return null;
+  if (typeof adapter.openLogin !== "function") {
+    throw new Error(
+      `Provider "${providerId}" does not support interactive CLI login.`,
+    );
+  }
+  const result = await adapter.openLogin(selection);
+  return sanitizeLoginLaunchResult(result);
+}
+
+export function resolveActiveRegisteredProvider(): {
+  activeProviderId: string;
+  source: ActiveProviderSource;
+  adapter: AiRuntimeProvider;
+} {
+  const registry = getDefaultProviderRegistry();
+  const { providerId, source } = registry.resolveActiveProviderId();
+  const adapter =
+    registry.getProvider(providerId) ??
+    registry.getProvider(DEFAULT_PROVIDER_ID) ??
+    registry.listProviders()[0];
+
+  if (!adapter) {
+    throw new Error("No AI providers are registered.");
+  }
+
+  return {
+    activeProviderId: adapter.id,
+    source,
+    adapter,
+  };
 }

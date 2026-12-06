@@ -70,6 +70,9 @@ const readyRegistry: PublicProviderRegistryResponse = {
       status: "ready",
       authState: "signed_in",
       smokeState: "not_run",
+      supportsTest: true,
+      supportsLogin: false,
+      canActivate: true,
       commandSource: "server",
       commandSourceLabel: "API key present",
       message: "API key configured.",
@@ -105,5 +108,76 @@ const errorCheck = errorReport.checks.find(
 );
 assert.ok(errorCheck);
 assert.equal(errorCheck.status, "error");
+
+// V2.3: Active provider mismatch & smoke-test state checks
+const pandevActiveRegistry: PublicProviderRegistryResponse = {
+  activeProviderId: "pandev_gateway",
+  activeProviderSource: "ai_provider",
+  checkedAt: "2026-12-01T00:00:00.000Z",
+  installedCount: 1,
+  missingCount: 0,
+  providers: [
+    {
+      id: "pandev_gateway",
+      label: "PanDev Gateway",
+      kind: "api_gateway",
+      active: true,
+      installed: true,
+      status: "ready",
+      authState: "signed_in",
+      smokeState: "passed",
+      supportsTest: true,
+      supportsLogin: false,
+      canActivate: true,
+      commandSource: "server",
+      commandSourceLabel: "Endpoint configured",
+      message: "PanDev gateway ready.",
+      warnings: [],
+      capabilities: ["headless_text", "streaming"],
+      checkedAt: "2026-12-01T00:00:00.000Z",
+    },
+  ],
+};
+
+const pandevReport = buildSetupDoctorReport({
+  ...baseInput,
+  env: {
+    ...baseInput.env,
+    ANTHROPIC_API_KEY: "",
+    AI_PROVIDER: "gemini_cli",
+  },
+  providerRegistry: pandevActiveRegistry,
+});
+assert.equal(
+  pandevReport.checks.some((c) => c.id === "anthropic-api-key"),
+  false,
+  "Should not emit anthropic-api-key error when active provider is pandev_gateway",
+);
+const mismatchCheck = pandevReport.checks.find(
+  (c) => c.id === "provider-active-mismatch",
+);
+assert.ok(mismatchCheck, "Should report active provider mismatch");
+assert.equal(mismatchCheck.status, "warn");
+
+const smokePassedCheck = pandevReport.checks.find(
+  (c) => c.id === "provider-smoke-state",
+);
+assert.ok(smokePassedCheck, "Should report passed smoke test");
+assert.equal(smokePassedCheck.status, "ok");
+
+const staleSmokeReport = buildSetupDoctorReport({
+  ...baseInput,
+  providerRegistry: {
+    ...pandevActiveRegistry,
+    providers: [
+      { ...pandevActiveRegistry.providers[0], smokeState: "stale" },
+    ],
+  },
+});
+const staleCheck = staleSmokeReport.checks.find(
+  (c) => c.id === "provider-smoke-state",
+);
+assert.ok(staleCheck);
+assert.equal(staleCheck.status, "warn");
 
 console.log("Setup Doctor provider registry tests passed");

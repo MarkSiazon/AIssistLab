@@ -1,8 +1,11 @@
 import type { ApiFetcher } from "@/lib/api/client";
 import type { ClaudeProfileSummary as CanonicalClaudeProfileSummary } from "@/lib/claude/discovery";
 import type {
+  LoginLaunchResult as CanonicalProviderLoginResult,
+  ProviderSelection as CanonicalProviderSelection,
   PublicProviderRegistryResponse as CanonicalProviderRegistryResponse,
   PublicProviderSummary as CanonicalProviderSummary,
+  SmokeTestResult as CanonicalProviderSmokeTestResult,
 } from "@/lib/providers";
 import type { ClaudeCliStatus as CanonicalClaudeCliStatus } from "@/lib/rag/claude-cli-status";
 import type { ClaudeCliTestResult as CanonicalClaudeCliTestResult } from "@/lib/rag/claude-cli-test-state";
@@ -32,6 +35,17 @@ export type ClaudeProfileSummary = CanonicalClaudeProfileSummary;
 export type ClaudeCliStatus = CanonicalClaudeCliStatus;
 export type ProviderRegistryResponse = CanonicalProviderRegistryResponse;
 export type ProviderSummary = CanonicalProviderSummary;
+export type ProviderSelectionPayload = CanonicalProviderSelection;
+export type ProviderSmokeTestResult = CanonicalProviderSmokeTestResult;
+export type ProviderLoginLaunchResult = CanonicalProviderLoginResult;
+
+export interface SetActiveProviderResponse {
+  ok: boolean;
+  activeProviderId: string;
+  runtimeApplied: boolean;
+  activeRuntime: ActiveRuntimeProviderStatus;
+  provider: ProviderSummary | null;
+}
 
 export type ReleaseReadinessReport = ReleaseReadinessResponse;
 
