@@ -100,7 +100,8 @@ export function buildProviderChecks({
     } else if (
       activeEntry.status === "missing" ||
       activeEntry.status === "blocked" ||
-      activeEntry.status === "failed"
+      activeEntry.status === "failed" ||
+      activeEntry.status === "needs_auth"
     ) {
       checks.push(
         check(
@@ -186,7 +187,90 @@ export function buildProviderChecks({
         );
       }
     }
+
+    checks.push(...buildFallbackRecommendation(registry, activeEntry));
   }
 
   return checks;
+}
+
+type RegistryInput = NonNullable<SetupDoctorInput["providerRegistry"]>;
+type RegistryEntry = RegistryInput["providers"][number];
+
+function isReadyFallback(entry: RegistryEntry): boolean {
+  return (
+    entry.canActivate &&
+    !entry.active &&
+    entry.status === "ready" &&
+    entry.smokeState !== "failed" &&
+    entry.smokeState !== "stale"
+  );
+}
+
+/**
+ * Advisory only: recommends a ready fallback provider. It never changes the
+ * active provider or the saved fallback order.
+ */
+function buildFallbackRecommendation(
+  registry: RegistryInput,
+  activeEntry: RegistryEntry | undefined,
+): SetupDoctorCheck[] {
+  const degraded =
+    !!activeEntry &&
+    (activeEntry.status !== "ready" ||
+      activeEntry.smokeState === "failed" ||
+      activeEntry.smokeState === "stale");
+  const unverified = !!activeEntry && activeEntry.smokeState === "not_run";
+  const configured = registry.fallbackOrder ?? [];
+  const readyConfigured = registry.providers.filter(
+    (entry) => configured.includes(entry.id) && isReadyFallback(entry),
+  );
+
+  if (configured.length > 0 && readyConfigured.length > 0) {
+    return [
+      check(
+        "provider-fallback-order",
+        "provider",
+        "Fallback providers",
+        "ok",
+        `${readyConfigured.length} of ${configured.length} configured fallback providers are ready.`,
+        ["AI_PROVIDER_FALLBACK_ORDER"],
+      ),
+    ];
+  }
+
+  const suggestion = registry.providers.find(isReadyFallback);
+  if (!suggestion) {
+    return degraded
+      ? [
+          check(
+            "provider-fallback-recommendation",
+            "provider",
+            "Fallback providers",
+            "warn",
+            "No ready fallback provider was detected for the current provider.",
+            ["AI_PROVIDER_FALLBACK_ORDER"],
+            "Set up and test a second provider in AI Providers, then add it to the fallback order.",
+          ),
+        ]
+      : [];
+  }
+
+  const reason =
+    configured.length > 0
+      ? "None of the configured fallback providers are ready."
+      : degraded || unverified
+        ? "The active provider is unverified or degraded and no fallback is configured."
+        : "No fallback provider is configured.";
+  return [
+    check(
+      "provider-fallback-recommendation",
+      "provider",
+      "Fallback providers",
+      degraded ? "warn" : "ok",
+      `${reason} ${suggestion.label} is ready and could serve as a fallback.`,
+      ["AI_PROVIDER_FALLBACK_ORDER"],
+      `Optionally add ${suggestion.label} to the fallback order in AI Providers. The active provider is never switched automatically.`,
+    ),
+  ];
 }

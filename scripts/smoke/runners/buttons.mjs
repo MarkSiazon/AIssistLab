@@ -165,7 +165,10 @@ async function auditSafeButtonClick(page, baseUrl, route, label) {
   try {
     await gotoRouteAndExpectText(page, baseUrl, route);
     await page.waitForTimeout(1000);
-    const locator = page.locator("button").filter({ hasText: label }).first();
+    const locator = page
+      .locator("button:not([disabled]):not([aria-disabled='true'])")
+      .filter({ hasText: label })
+      .first();
     const visibleAtClickTime = await locator
       .isVisible({ timeout: 5000 })
       .catch(() => false);

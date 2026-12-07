@@ -223,6 +223,18 @@ export async function setActiveRegisteredProvider(
   );
 }
 
+export async function saveProviderFallbackOrder(
+  fallbackOrder: string[],
+  fetcher: SettingsFetcher = fetch,
+): Promise<{ ok: true; fallbackOrder: string[] }> {
+  return requestJsonWithFetcher<{ ok: true; fallbackOrder: string[] }>(
+    fetcher,
+    API_ROUTES.settingsProvidersRouting,
+    postJson({ fallbackOrder }),
+    "Unable to save provider fallback order",
+  );
+}
+
 export async function openClaudeLogin(
   input: ClaudeProfileActionInput,
   fetcher: SettingsFetcher = fetch,
