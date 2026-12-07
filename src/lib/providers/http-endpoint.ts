@@ -116,9 +116,7 @@ export function isNonPlaceholderSetting(value: string | undefined): boolean {
     trimmed &&
       trimmed !== "your-api-key-here" &&
       trimmed !== "changeme" &&
-      trimmed !== "sk-..." &&
-      trimmed !== "sk-ant-..." &&
-      trimmed !== "sk-or-...",
+      !/^[a-z]+(?:-[a-z]+)*-\.\.\.$/i.test(trimmed),
   );
 }
 
