@@ -5,8 +5,10 @@ import type {
   ProviderRegistryResponse,
   ProviderSummary,
 } from "@/lib/settings/client-api";
+import { ProviderRoutingPanel } from "@/components/settings/ProviderRoutingPanel";
 import {
   formatRelativeCheckedTime,
+  groupProvidersByCategory,
   providerAuthLabel,
   providerCapabilityLabel,
   providerInstallLabel,
@@ -58,6 +60,7 @@ export function AiProvidersPanel({
   onSetActiveProvider,
 }: AiProvidersPanelProps) {
   const providers = registry?.providers ?? [];
+  const providerGroups = groupProvidersByCategory(providers);
   const activeProvider =
     providers.find((item) => item.id === registry?.activeProviderId) ?? null;
   const selectedProvider: ProviderSummary | null =
@@ -147,159 +150,193 @@ export function AiProvidersPanel({
           </div>
 
           <div
-            className="settings-providers-grid"
-            role="list"
+            className="settings-providers-groups"
             aria-label="Registered AI providers"
           >
-            {providers.map((provider) => {
-              const tone = providerStatusTone(provider.status);
-              const isSelected = selectedProvider?.id === provider.id;
-              const isDetecting = detectingProviderId === provider.id;
-              const isClaudeCli = provider.id === "claude_code_cli";
-              const isPanDev = provider.id === "pandev_gateway";
-              const isAnthropicApi = provider.id === "anthropic_api";
+            {providerGroups.map((group) => (
+              <div
+                key={group.id}
+                className="settings-providers-group"
+              >
+                <div className="settings-providers-group-header">
+                  <div className="min-w-0">
+                    <h3 className="settings-providers-group-title">
+                      {group.title}
+                    </h3>
+                    <p className="settings-providers-group-description">
+                      {group.description}
+                    </p>
+                  </div>
+                  <span className="settings-providers-group-count">
+                    {group.providers.filter((item) => item.installed).length}/
+                    {group.providers.length} ready
+                  </span>
+                </div>
 
-              const isOpeningLogin = isClaudeCli
-                ? claudeActionLoading
-                : loginProviderId === provider.id;
-              const isTesting = isClaudeCli
-                ? claudeTestLoading
-                : testingProviderId === provider.id;
-              const isActivating = activatingProviderId === provider.id;
-
-              const canOpenLogin =
-                provider.supportsLogin &&
-                provider.installed &&
-                (!isClaudeCli || !profileActionsDisabled);
-              const canTest =
-                provider.supportsTest &&
-                (provider.installed || isPanDev) &&
-                (!isClaudeCli || !profileActionsDisabled);
-              const canSetActive =
-                !provider.active &&
-                provider.canActivate &&
-                (provider.installed || isPanDev || isAnthropicApi);
-
-              return (
-                <article
-                  key={provider.id}
-                  role="listitem"
-                  className={`settings-provider-card settings-provider-card-${tone}${
-                    isSelected ? " settings-provider-card-selected" : ""
-                  }`}
+                <div
+                  className="settings-providers-grid"
+                  role="list"
+                  aria-label={group.title}
                 >
-                  <div className="settings-provider-card-head">
-                    <button
-                      type="button"
-                      onClick={() => onSelectProvider(provider.id)}
-                      className="settings-provider-card-select"
-                      aria-pressed={isSelected}
-                    >
-                      <span className="settings-provider-card-name">
-                        {provider.label}
-                      </span>
-                      <span className="settings-provider-card-kind">
-                        {providerKindLabel(provider.kind)}
-                      </span>
-                    </button>
-                    <div className="settings-provider-card-badges">
-                      <span
-                        className={`settings-provider-badge settings-provider-badge-${tone}`}
-                      >
-                        {providerStatusLabel(provider.status)}
-                      </span>
-                      <span
-                        className={`settings-provider-badge ${
-                          provider.active
-                            ? "settings-provider-badge-active"
-                            : "settings-provider-badge-neutral"
+                  {group.providers.map((provider) => {
+                    const tone = providerStatusTone(provider.status);
+                    const isSelected = selectedProvider?.id === provider.id;
+                    const isDetecting = detectingProviderId === provider.id;
+                    const isClaudeCli = provider.id === "claude_code_cli";
+                    const isPanDev = provider.id === "pandev_gateway";
+                    const isLiteLlm = provider.id === "litellm";
+                    const isAnthropicApi = provider.id === "anthropic_api";
+
+                    const isOpeningLogin = isClaudeCli
+                      ? claudeActionLoading
+                      : loginProviderId === provider.id;
+                    const isTesting = isClaudeCli
+                      ? claudeTestLoading
+                      : testingProviderId === provider.id;
+                    const isActivating = activatingProviderId === provider.id;
+
+                    const canOpenLogin =
+                      provider.supportsLogin &&
+                      provider.installed &&
+                      (!isClaudeCli || !profileActionsDisabled);
+                    const canTest =
+                      provider.supportsTest &&
+                      (provider.installed || isPanDev || isLiteLlm) &&
+                      (!isClaudeCli || !profileActionsDisabled);
+                    const canSetActive =
+                      !provider.active &&
+                      provider.canActivate &&
+                      (provider.installed || isPanDev || isAnthropicApi);
+
+                    return (
+                      <article
+                        key={provider.id}
+                        role="listitem"
+                        className={`settings-provider-card settings-provider-card-${tone}${
+                          isSelected ? " settings-provider-card-selected" : ""
                         }`}
                       >
-                        {provider.active ? "Active" : "Inactive"}
-                      </span>
-                    </div>
-                  </div>
+                        <div className="settings-provider-card-head">
+                          <button
+                            type="button"
+                            onClick={() => onSelectProvider(provider.id)}
+                            className="settings-provider-card-select"
+                            aria-pressed={isSelected}
+                          >
+                            <span className="settings-provider-card-name">
+                              {provider.label}
+                            </span>
+                            <span className="settings-provider-card-kind">
+                              {providerKindLabel(provider.kind)}
+                            </span>
+                          </button>
+                          <div className="settings-provider-card-badges">
+                            <span
+                              className={`settings-provider-badge settings-provider-badge-${tone}`}
+                            >
+                              {providerStatusLabel(provider.status)}
+                            </span>
+                            <span
+                              className={`settings-provider-badge ${
+                                provider.active
+                                  ? "settings-provider-badge-active"
+                                  : "settings-provider-badge-neutral"
+                              }`}
+                            >
+                              {provider.active ? "Active" : "Inactive"}
+                            </span>
+                          </div>
+                        </div>
 
-                  <dl className="settings-provider-meta">
-                    <div className="settings-provider-meta-row">
-                      <dt>Install</dt>
-                      <dd>{providerInstallLabel(provider.installed)}</dd>
-                    </div>
-                    <div className="settings-provider-meta-row">
-                      <dt>Auth</dt>
-                      <dd>{providerAuthLabel(provider.authState)}</dd>
-                    </div>
-                    <div className="settings-provider-meta-row">
-                      <dt>Smoke</dt>
-                      <dd>{providerSmokeLabel(provider.smokeState)}</dd>
-                    </div>
-                    <div className="settings-provider-meta-row">
-                      <dt>Checked</dt>
-                      <dd>{formatRelativeCheckedTime(provider.checkedAt)}</dd>
-                    </div>
-                  </dl>
+                        <dl className="settings-provider-meta">
+                          <div className="settings-provider-meta-row">
+                            <dt>Install</dt>
+                            <dd>{providerInstallLabel(provider.installed)}</dd>
+                          </div>
+                          <div className="settings-provider-meta-row">
+                            <dt>Auth</dt>
+                            <dd>{providerAuthLabel(provider.authState)}</dd>
+                          </div>
+                          <div className="settings-provider-meta-row">
+                            <dt>Smoke</dt>
+                            <dd>{providerSmokeLabel(provider.smokeState)}</dd>
+                          </div>
+                          <div className="settings-provider-meta-row">
+                            <dt>Checked</dt>
+                            <dd>{formatRelativeCheckedTime(provider.checkedAt)}</dd>
+                          </div>
+                        </dl>
 
-                  <div className="settings-provider-actions">
-                    <button
-                      type="button"
-                      onClick={() => onDetectProvider(provider.id)}
-                      disabled={loading || isDetecting}
-                      className="ui-button ui-button-secondary settings-provider-action text-xs"
-                    >
-                      {isDetecting ? "Detecting..." : "Detect"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenProviderLogin(provider.id)}
-                      disabled={!canOpenLogin || isOpeningLogin}
-                      title={
-                        !provider.supportsLogin
-                          ? `${provider.label} uses API key or router configuration instead of interactive CLI login`
-                          : !provider.installed
-                            ? `Install ${provider.label} before opening login`
-                            : `Open ${provider.label} login flow`
-                      }
-                      className="ui-button ui-button-secondary settings-provider-action text-xs"
-                    >
-                      {isOpeningLogin ? "Opening..." : "Open Login"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onTestProvider(provider.id)}
-                      disabled={!canTest || isTesting}
-                      title={
-                        canTest
-                          ? `Run ${provider.label} smoke test`
-                          : `Install or configure ${provider.label} before running Test`
-                      }
-                      className="ui-button ui-button-secondary settings-provider-action text-xs"
-                    >
-                      {isTesting ? "Testing..." : "Test"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onSetActiveProvider(provider.id)}
-                      disabled={!canSetActive || isActivating}
-                      title={
-                        provider.active
-                          ? "Currently active provider"
-                          : canSetActive
-                            ? `Switch active chat provider to ${provider.label}`
-                            : `Install or configure ${provider.label} before activating`
-                      }
-                      className="ui-button ui-button-secondary settings-provider-action text-xs"
-                    >
-                      {isActivating
-                        ? "Activating..."
-                        : provider.active
-                          ? "Active"
-                          : "Set Active"}
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+                        <div className="settings-provider-actions">
+                          <button
+                            type="button"
+                            onClick={() => onDetectProvider(provider.id)}
+                            disabled={loading || isDetecting}
+                            className="ui-button ui-button-secondary settings-provider-action text-xs"
+                          >
+                            {isDetecting ? "Detecting..." : "Detect"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenProviderLogin(provider.id)}
+                            disabled={!canOpenLogin || isOpeningLogin}
+                            title={
+                              !provider.supportsLogin
+                                ? `${provider.label} uses HTTP server or API key configuration instead of interactive CLI login`
+                                : !provider.installed
+                                  ? `Install ${provider.label} before opening login`
+                                  : `Open ${provider.label} login flow`
+                            }
+                            className="ui-button ui-button-secondary settings-provider-action text-xs"
+                          >
+                            {isOpeningLogin ? "Opening..." : "Open Login"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onTestProvider(provider.id)}
+                            disabled={!canTest || isTesting}
+                            title={
+                              canTest
+                                ? `Run ${provider.label} smoke test`
+                                : `Install or configure ${provider.label} before running Test`
+                            }
+                            className="ui-button ui-button-secondary settings-provider-action text-xs"
+                          >
+                            {isTesting ? "Testing..." : "Test"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onSetActiveProvider(provider.id)}
+                            disabled={!canSetActive || isActivating}
+                            title={
+                              provider.active
+                                ? "Currently active provider"
+                                : canSetActive
+                                  ? `Switch active chat provider to ${provider.label}`
+                                  : `Install or configure ${provider.label} before activating`
+                            }
+                            className="ui-button ui-button-secondary settings-provider-action text-xs"
+                          >
+                            {isActivating
+                              ? "Activating..."
+                              : provider.active
+                                ? "Active"
+                                : "Set Active"}
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
+
+          <ProviderRoutingPanel
+            key={registry.fallbackOrder.join(",")}
+            registry={registry}
+            onSaved={onDetectAll}
+          />
 
           {selectedProvider && (
             <div className="settings-provider-details">

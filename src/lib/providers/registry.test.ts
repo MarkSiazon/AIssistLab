@@ -22,6 +22,10 @@ async function main() {
     "kiro_cli",
     "copilot_cli",
     "qwen_cli",
+    "ollama",
+    "lm_studio",
+    "litellm",
+    "openrouter",
     "pandev_gateway",
   ]) {
     assert.equal(

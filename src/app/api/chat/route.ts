@@ -10,6 +10,8 @@ import {
   resolveActiveRegisteredProvider,
   sanitizeProviderText,
 } from "@/lib/providers";
+import { isRoutingCapability } from "@/lib/providers/routing";
+import type { ProviderRoutingCapability } from "@/lib/providers/types";
 import { readJsonObject } from "@/lib/api/request";
 import { jsonError } from "@/lib/api/responses";
 
@@ -43,20 +45,37 @@ function streamError(message: string): Response {
   });
 }
 
-async function readChatQuery(request: Request): Promise<string | null> {
+interface ChatRequest {
+  query: string;
+  capability: ProviderRoutingCapability | null;
+}
+
+async function readChatRequest(request: Request): Promise<ChatRequest | null> {
   const body = await readJsonObject(request);
   const query = body?.query;
   if (typeof query !== "string") return null;
   const trimmed = query.trim();
-  return trimmed ? trimmed : null;
+  if (!trimmed) return null;
+  const rawCapability = body?.capability;
+  if (rawCapability === undefined || rawCapability === null) {
+    return { query: trimmed, capability: "default" };
+  }
+  return {
+    query: trimmed,
+    capability: isRoutingCapability(rawCapability) ? rawCapability : null,
+  };
 }
 
 export const POST = withLocalDeviceGuard(async (request: Request) => {
-  const query = await readChatQuery(request);
+  const chatRequest = await readChatRequest(request);
 
-  if (!query) {
+  if (!chatRequest) {
     return jsonError("query is required", 400);
   }
+  if (!chatRequest.capability) {
+    return jsonError("Unsupported routing capability.", 400);
+  }
+  const { query, capability } = chatRequest;
 
   const { activeProviderId, adapter } = resolveActiveRegisteredProvider();
 
@@ -75,6 +94,8 @@ export const POST = withLocalDeviceGuard(async (request: Request) => {
     const forbidden = forbidNonLocalCliRequest(request);
     if (forbidden) return forbidden;
   }
+
+  const allowLocalCli = forbidNonLocalCliRequest(request) === null;
 
   let index;
   try {
@@ -105,7 +126,10 @@ export const POST = withLocalDeviceGuard(async (request: Request) => {
       controller.enqueue(encoder.encode(citationLine));
 
       try {
-        for await (const textChunk of generateStream(query, results)) {
+        for await (const textChunk of generateStream(query, results, {
+          capability,
+          allowAgentCli: allowLocalCli,
+        })) {
           controller.enqueue(
             encoder.encode(
               JSON.stringify({ type: "text", text: textChunk }) + "\n",

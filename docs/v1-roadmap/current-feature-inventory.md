@@ -44,14 +44,17 @@ Current Settings APIs:
 - `POST /api/settings/providers/:providerId/test`
 - `POST /api/settings/providers/:providerId/login`
 - `POST /api/settings/providers/active`
+- `POST /api/settings/providers/routing`
 - `GET /api/release/readiness`
 
 ## Claude Provider Modes
 
 Current provider modes:
 
-- `anthropic_api`: default local API-key mode.
-- `claude_code_cli`: local-only Claude CLI mode.
+- `anthropic_api`: default local API-key mode (Direct API).
+- `claude_code_cli`: local-only Claude CLI mode (Local Subscription CLIs alongside Gemini, Codex, Kiro, Copilot, and Qwen).
+- Local Model Servers (HTTP loopback adapters): `ollama` and `lm_studio`.
+- API Gateways (HTTP OpenAI-compatible adapters): `litellm`, `openrouter`, and `pandev_gateway`.
 
 Current CLI safeguards:
 

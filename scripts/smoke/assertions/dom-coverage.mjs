@@ -23,6 +23,8 @@ const disabledOrTransientButtonPatterns = [
   /^Test$/,
   /^Active$/,
   /^Set Active$/,
+  /^Add Fallback$/,
+  /^Save Fallback Order$/,
   /^Refreshing\.\.\.$/,
   /^Rendering \. \. \.$/,
   /^Setup required$/,

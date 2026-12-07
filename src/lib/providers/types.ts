@@ -60,6 +60,42 @@ export type ProviderAuthState =
 
 export type ProviderSmokeState = "passed" | "failed" | "not_run" | "stale";
 
+export type ProviderRoutingTag =
+  | "fast_answer"
+  | "code_edit"
+  | "local_only"
+  | "long_context"
+  | "cheapest_gateway";
+
+export type ProviderRoutingCapability = "default" | ProviderRoutingTag;
+
+export type ProviderLatencyBucket =
+  | "under_500ms"
+  | "under_2s"
+  | "under_10s"
+  | "over_10s";
+
+export type ProviderEventStatus = "success" | "error" | "fallback";
+
+export type ProviderEventErrorCategory =
+  | "unavailable"
+  | "auth"
+  | "policy"
+  | "timeout"
+  | "invalid_output"
+  | "execution"
+  | "unknown";
+
+export interface ProviderObservabilityEvent {
+  providerId: string;
+  status: ProviderEventStatus;
+  latencyBucket: ProviderLatencyBucket;
+  errorCategory: ProviderEventErrorCategory | null;
+  smokeTestState: ProviderSmokeState;
+  capability: ProviderRoutingCapability;
+  timestamp: string;
+}
+
 export interface ProviderDiscovery {
   providerId: string;
   installed: boolean;
@@ -161,6 +197,7 @@ export interface PublicProviderSummary {
   suggestedFix?: string;
   warnings: string[];
   capabilities: ProviderCapability[];
+  routingTags: ProviderRoutingTag[];
   sanitizedDetails?: Record<string, string | number | boolean | null>;
   lastSmokeTest?: SmokeTestResult | null;
   checkedAt: string;
@@ -175,4 +212,6 @@ export interface PublicProviderRegistryResponse {
   checkedAt: string;
   installedCount: number;
   missingCount: number;
+  fallbackOrder: string[];
+  observability: ProviderObservabilityEvent[];
 }

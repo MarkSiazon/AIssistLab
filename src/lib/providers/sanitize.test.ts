@@ -42,6 +42,8 @@ const rawSecrets = [
   "GEMINI_API_KEY=AIzaSyDummyKey1234567890",
   "GH_TOKEN=ghp_1234567890abcdef123456",
   "PANDEV_API_KEY=pandev_live_secret_987654",
+  "LITELLM_API_KEY=litellm_proxy_secret_554433",
+  "OPENROUTER_API_KEY=sk-or-v1-openroutersecret98765",
   "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.payload.sig",
   "x-api-key: super-secret-header-value",
 ].join("\n");
@@ -52,6 +54,8 @@ assert.equal(sanitizedSecrets.includes("sk-proj-abc"), false, "OpenAI key must b
 assert.equal(sanitizedSecrets.includes("AIzaSyDummyKey"), false, "Google API key must be redacted");
 assert.equal(sanitizedSecrets.includes("ghp_1234567890"), false, "GitHub token must be redacted");
 assert.equal(sanitizedSecrets.includes("pandev_live_secret"), false, "PanDev key must be redacted");
+assert.equal(sanitizedSecrets.includes("litellm_proxy_secret"), false, "LiteLLM key must be redacted");
+assert.equal(sanitizedSecrets.includes("openroutersecret"), false, "OpenRouter key must be redacted");
 assert.equal(sanitizedSecrets.includes("eyJhbGciOi"), false, "Bearer JWT must be redacted");
 assert.equal(sanitizedSecrets.includes("super-secret-header-value"), false, "x-api-key header must be redacted");
 
@@ -110,6 +114,7 @@ const summary: PublicProviderSummary = {
   suggestedFix: "Avoid leaking Bearer secretToken12345",
   warnings: ["Organization: SecretCorp"],
   capabilities: ["headless_text"],
+  routingTags: [],
   sanitizedDetails: {
     email: "alice@corp.example",
     readOnlyDiscovery: true,

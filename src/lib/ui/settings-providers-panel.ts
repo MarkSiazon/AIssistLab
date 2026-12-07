@@ -8,6 +8,68 @@ import type {
 
 export type ProviderStatusTone = "ok" | "warn" | "error" | "neutral";
 
+export interface ProviderCategoryGroup<T extends { kind: AiProviderKind }> {
+  id: string;
+  kind: AiProviderKind;
+  title: string;
+  description: string;
+  providers: T[];
+}
+
+const PROVIDER_CATEGORY_ORDER: readonly {
+  id: string;
+  kind: AiProviderKind;
+  title: string;
+  description: string;
+}[] = [
+  {
+    id: "local-model-servers",
+    kind: "local_model_server",
+    title: "Local Model Servers",
+    description:
+      "Loopback HTTP model servers running on this machine (no hosted API key required).",
+  },
+  {
+    id: "api-gateways",
+    kind: "api_gateway",
+    title: "API Gateways",
+    description:
+      "OpenAI-compatible proxy and hosted routing gateways (keys stay server-side).",
+  },
+  {
+    id: "direct-apis",
+    kind: "api_direct",
+    title: "Direct API",
+    description: "Direct vendor API access using a server-side API key.",
+  },
+  {
+    id: "local-subscription-clis",
+    kind: "agent_cli",
+    title: "Local Subscription CLIs",
+    description:
+      "Local terminal-native AI CLIs using your local subscription or CLI auth.",
+  },
+];
+
+export function groupProvidersByCategory<T extends { kind: AiProviderKind }>(
+  providers: readonly T[],
+): ProviderCategoryGroup<T>[] {
+  const groups: ProviderCategoryGroup<T>[] = [];
+  for (const spec of PROVIDER_CATEGORY_ORDER) {
+    const items = providers.filter((provider) => provider.kind === spec.kind);
+    if (items.length > 0) {
+      groups.push({
+        id: spec.id,
+        kind: spec.kind,
+        title: spec.title,
+        description: spec.description,
+        providers: items,
+      });
+    }
+  }
+  return groups;
+}
+
 export function providerKindLabel(kind: AiProviderKind): string {
   switch (kind) {
     case "agent_cli":

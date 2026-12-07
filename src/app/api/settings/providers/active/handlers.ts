@@ -6,6 +6,7 @@ import {
   getDefaultProviderRegistry,
   getRegisteredProviderStatus,
   sanitizeProviderText,
+  validateProviderEndpoint,
 } from "@/lib/providers";
 import { clearClaudeCliStatusCache } from "@/lib/rag/claude-cli-status";
 import {
@@ -96,9 +97,27 @@ export function createActiveProviderRouteHandlers(
         if (typeof body?.endpoint === "string") {
           const trimmedEndpoint = body.endpoint.trim();
           if (trimmedEndpoint) {
-            nextVars.AI_PROVIDER_ENDPOINT = trimmedEndpoint;
+            const policy =
+              providerId === "ollama" || providerId === "lm_studio"
+                ? "loopback_only"
+                : providerId === "openrouter"
+                  ? "https_only"
+                  : "https_or_loopback";
+            const validation = validateProviderEndpoint(trimmedEndpoint, policy);
+            if (!validation.ok) {
+              return jsonError(validation.reason, 400);
+            }
+            nextVars.AI_PROVIDER_ENDPOINT = validation.baseUrl;
             if (providerId === "pandev_gateway") {
-              nextVars.PANDEV_API_BASE = trimmedEndpoint;
+              nextVars.PANDEV_API_BASE = validation.baseUrl;
+            } else if (providerId === "ollama") {
+              nextVars.OLLAMA_BASE_URL = validation.baseUrl;
+            } else if (providerId === "lm_studio") {
+              nextVars.LM_STUDIO_BASE_URL = validation.baseUrl;
+            } else if (providerId === "litellm") {
+              nextVars.LITELLM_BASE_URL = validation.baseUrl;
+            } else if (providerId === "openrouter") {
+              nextVars.OPENROUTER_BASE_URL = validation.baseUrl;
             }
           }
         }
