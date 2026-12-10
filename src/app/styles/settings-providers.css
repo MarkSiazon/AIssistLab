@@ -164,10 +164,11 @@
   color: inherit;
   cursor: pointer;
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 0.15rem;
   min-height: 44px;
-  min-width: 0;
+  min-width: 44px;
   padding: 0;
   text-align: left;
 }
