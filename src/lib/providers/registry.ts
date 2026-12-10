@@ -5,7 +5,10 @@ import {
   createOpenRouterAdapter,
 } from "@/lib/providers/adapters/api-gateways";
 import { createClaudeCliAdapter } from "@/lib/providers/adapters/claude-cli";
-import { createTier1CliAdapters } from "@/lib/providers/adapters/cli-adapter";
+import {
+  createTier1CliAdapters,
+  createTier2CliAdapters,
+} from "@/lib/providers/adapters/cli-adapter";
 import {
   createLmStudioAdapter,
   createOllamaAdapter,
@@ -240,6 +243,7 @@ export function getDefaultProviderRegistry(): ProviderRegistry {
       createAnthropicApiAdapter(),
       createClaudeCliAdapter(),
       ...createTier1CliAdapters(),
+      ...createTier2CliAdapters(),
       createOllamaAdapter(),
       createLmStudioAdapter(),
       createLiteLlmAdapter(),

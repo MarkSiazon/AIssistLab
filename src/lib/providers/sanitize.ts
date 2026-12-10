@@ -13,7 +13,7 @@ const SENSITIVE_KEY_PATTERN =
   /^(?:email|mail|account|account_?id|account_?name|org|org_?id|org_?name|organization|tenant|tenant_?id|tenant_?name|user|user_?id|username|login|token|access_?token|refresh_?token|session_?token|id_?token|api_?key|secret|secret_?key|password|passwd|authorization|auth_?header|cookie|credentials|token_?path|config_?path|auth_?path|home_?dir|home_?path|profile_?dir|profile_?path)$/i;
 
 const PROVIDER_PROFILE_DIR_PATTERN =
-  /(~|\/home\/[^/\s"']+|\/Users\/[^/\s"']+|[A-Za-z]:\\Users\\[^\\\s"']+)([\\/]\.(?:claude-profiles|claude|gemini|codex|kiro|copilot|qwen|config[\\/][^\\/\s"']+))([\\/][^\\/\s\r\n"']+)/gi;
+  /(~|\/home\/[^/\s"']+|\/Users\/[^/\s"']+|[A-Za-z]:\\Users\\[^\\\s"']+)([\\/]\.(?:claude-profiles|claude|gemini|codex|kiro|copilot|qwen|opencode|aider|config[\\/][^\\/\s"']+|local[\\/]share[\\/][^\\/\s"']+))([\\/][^\\/\s\r\n"']+)/gi;
 
 const TOKEN_FILE_PATTERN =
   /\b(?:credentials|auth|token|tokens|session|sessions|oauth[^\\/\s"']*)\.(?:json|yaml|yml|toml|txt|ini|env)\b/gi;
@@ -70,6 +70,11 @@ export function sanitizeProviderText(
     .replace(
       /\b(?:sk-[A-Za-z0-9._-]+|AIza[0-9A-Za-z_-]{10,}|gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[baprs]-[A-Za-z0-9-]+|pandev_[A-Za-z0-9._-]+|litellm_[A-Za-z0-9._-]+|or-[A-Za-z0-9._-]{8,}|gsk_[A-Za-z0-9_-]{10,}|xai-[A-Za-z0-9_-]{10,}|hf_[A-Za-z0-9_-]{10,}|nvapi-[A-Za-z0-9_-]{10,})\b/gi,
       "[redacted-api-key]",
+    )
+    // Redact explicit env-style secret assignments
+    .replace(
+      /\b([A-Z0-9_]*(?:API_KEY|ACCESS_TOKEN|REFRESH_TOKEN|SECRET_KEY|AUTH_TOKEN))\s*=\s*[^\s\r\n"']+/g,
+      "$1=[redacted]",
     )
     // Redact Authorization / x-api-key headers
     .replace(/\b(Authorization|x-api-key|api-key)\s*:\s*[^\r\n]+/gi, "$1: [redacted]")

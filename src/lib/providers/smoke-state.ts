@@ -138,6 +138,13 @@ export interface SmokeFailureClassification {
   suggestedFix: string;
 }
 
+const INTERACTIVE_PERMISSION_PROMPT_RE =
+  /permission|approval required|consent required|interactive mode|tty required|not a tty|eof when reading a line|eoferror|confirm before|sandbox|trust this directory|\(y\)es\/\(n\)o|\[y\/n\]|add\s+.+\s+to the chat\?|create new file\?|run shell command\?/i;
+
+export function isInteractivePermissionPrompt(rawOutput: string): boolean {
+  return INTERACTIVE_PERMISSION_PROMPT_RE.test(rawOutput);
+}
+
 export function categorizeSmokeFailure(
   input: SmokeFailureClassificationInput,
 ): SmokeFailureClassification {
@@ -195,11 +202,7 @@ export function categorizeSmokeFailure(
     };
   }
 
-  if (
-    /permission|approval required|consent required|interactive mode|tty required|confirm before|sandbox|trust this directory/i.test(
-      text,
-    )
-  ) {
+  if (isInteractivePermissionPrompt(text)) {
     return {
       category: "permission_required",
       status: "blocked",
@@ -278,6 +281,20 @@ const CONFLICTING_SECRETS_BY_PROVIDER: Record<string, readonly string[]> = {
     "PANDEV_API_KEY",
     "OPENROUTER_API_KEY",
     "LITELLM_API_KEY",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "COPILOT_GITHUB_TOKEN",
+    "KIRO_API_KEY",
+  ],
+  opencode_cli: [
+    "PANDEV_API_KEY",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "COPILOT_GITHUB_TOKEN",
+    "KIRO_API_KEY",
+  ],
+  aider_cli: [
+    "PANDEV_API_KEY",
     "GH_TOKEN",
     "GITHUB_TOKEN",
     "COPILOT_GITHUB_TOKEN",

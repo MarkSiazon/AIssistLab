@@ -52,6 +52,8 @@ const ID_TAGS: Record<string, readonly ProviderRoutingTag[]> = {
   kiro_cli: ["code_edit"],
   copilot_cli: ["code_edit"],
   qwen_cli: ["code_edit"],
+  opencode_cli: ["code_edit"],
+  aider_cli: ["code_edit"],
   ollama: ["fast_answer", "local_only"],
   lm_studio: ["fast_answer", "local_only"],
   litellm: ["cheapest_gateway", "long_context"],
