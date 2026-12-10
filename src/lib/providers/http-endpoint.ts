@@ -16,7 +16,7 @@ export type ValidatedEndpointResult =
     };
 
 export const MAX_STREAM_BUFFER_BYTES = 1_048_576;
-export const DEFAULT_MAX_ERROR_BODY_BYTES = 131_072;
+const DEFAULT_MAX_ERROR_BODY_BYTES = 131_072;
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
