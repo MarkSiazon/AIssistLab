@@ -126,6 +126,8 @@ async function main() {
     args: string[];
     env: NodeJS.ProcessEnv;
   }> = [];
+  const expectedOpenCodeDisplay =
+    process.platform === "win32" ? "opencode.exe" : "opencode";
   const secretEnv = {
     NODE_ENV: "development",
     PATH: "/usr/bin",
@@ -133,7 +135,10 @@ async function main() {
     HOME: "/home/alicedev",
     PANDEV_API_KEY: "pandev_secret_999",
     GH_TOKEN: "ghp_secret_1234567890",
-    OPENCODE_CLI_PATH: "C:\\Users\\AliceDev\\bin\\opencode.exe",
+    OPENCODE_CLI_PATH:
+      process.platform === "win32"
+        ? "C:\\Users\\AliceDev\\bin\\opencode.exe"
+        : "/home/alicedev/bin/opencode",
   };
 
   let opencodeMode: "ok" | "error_event" | "oversized" | "generate" = "ok";
@@ -204,8 +209,9 @@ async function main() {
   const ocDisc = await opencode.discover({ forceRefresh: true });
   assert.equal(ocDisc.installed, true);
   assert.equal(ocDisc.commandSource, "explicit");
-  assert.equal(ocDisc.commandDisplay, "opencode.exe");
+  assert.equal(ocDisc.commandDisplay, expectedOpenCodeDisplay);
   assert.equal(JSON.stringify(ocDisc).includes("AliceDev"), false);
+  assert.equal(JSON.stringify(ocDisc).includes("alicedev"), false);
 
   const ocSmoke = await opencode.test!();
   assert.equal(ocSmoke.ok, true);
