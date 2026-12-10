@@ -63,18 +63,18 @@ Adapters should be added progressively. The first provider in each tier should p
 ### OpenCode
 
 - Command: `opencode`
-- Smoke test candidate: `opencode run --format json "Reply exactly: OK"`
+- Smoke test: `opencode run --format json "Reply exactly: OK"`
 - Auth: provider configuration inside OpenCode.
-- Current status: not found on PATH locally.
+- Current status: implemented (`opencode_cli`) with bounded NDJSON event parser and localhost-only production gate (`production_rejected`); not found on PATH locally.
 - Main risk: output is raw event JSON only with `--format json`; adapter needs parser.
 - Source: [OpenCode CLI docs](https://open-code.ai/en/docs/cli)
 
 ### Aider
 
 - Command: `aider`
-- Smoke test candidate: `aider --message "Reply exactly: OK" --no-auto-commits --dry-run`
+- Smoke test: `aider --message "Reply exactly: OK" --no-auto-commits --dry-run --no-git`
 - Auth: provider keys or Aider config.
-- Current status: not found on PATH locally.
+- Current status: implemented (`aider_cli`) with no-write dry-run guard, `permission_required` prompt mapping, and localhost-only production gate (`production_rejected`); not found on PATH locally.
 - Main risk: Aider is optimized for file editing, so no-write smoke tests need careful flags.
 - Source: [Aider scripting docs](https://aider.chat/docs/scripting.html)
 

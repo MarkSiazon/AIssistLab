@@ -24,7 +24,10 @@ export {
   createOpenRouterAdapter,
 } from "@/lib/providers/adapters/api-gateways";
 export { createClaudeCliAdapter } from "@/lib/providers/adapters/claude-cli";
-export { createTier1CliAdapters } from "@/lib/providers/adapters/cli-adapter";
+export {
+  createTier1CliAdapters,
+  createTier2CliAdapters,
+} from "@/lib/providers/adapters/cli-adapter";
 export {
   createLmStudioAdapter,
   createOllamaAdapter,

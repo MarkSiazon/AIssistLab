@@ -22,6 +22,8 @@ async function main() {
     "kiro_cli",
     "copilot_cli",
     "qwen_cli",
+    "opencode_cli",
+    "aider_cli",
     "ollama",
     "lm_studio",
     "litellm",

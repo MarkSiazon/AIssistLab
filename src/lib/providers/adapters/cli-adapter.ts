@@ -14,6 +14,8 @@ import {
   buildProviderConfigFingerprint,
   buildSanitizedCliEnv,
   categorizeSmokeFailure,
+  getProviderSmokeTest,
+  isInteractivePermissionPrompt,
   rememberProviderSmokeTest,
   resolveProviderSmokeState,
 } from "@/lib/providers/smoke-state";
@@ -38,7 +40,7 @@ import {
   type ProviderRuntimeKey,
 } from "@/lib/settings/runtime-config";
 
-interface Tier1CliAdapterConfig {
+interface CliAdapterConfig {
   id: string;
   label: string;
   explicitEnvKey: ProviderRuntimeKey;
@@ -46,8 +48,13 @@ interface Tier1CliAdapterConfig {
   versionArgs?: readonly string[];
   capabilities: readonly ProviderCapability[];
   installHint: string;
+  requireLocalhostOnly?: boolean;
   buildSmokeArgs: (matchedCommand: string, prompt: string) => string[];
-  buildLoginArgs: (matchedCommand: string) => string[];
+  buildLoginArgs?: (matchedCommand: string) => string[];
+  extractOutputText?: (rawStdout: string) => string;
+  extractOutputError?: (rawStdout: string) => string | null;
+  detectInteractivePrompt?: boolean;
+  failedSmokeFixHint?: string;
   fallbackCommandWarning?: (matchedCommandName: string) => string | null;
 }
 
@@ -66,7 +73,208 @@ export interface Tier1CliAdapterDeps extends CliDiscoveryDeps {
 
 const DISCOVERY_CACHE_TTL_MS = 10_000;
 const DEFAULT_SMOKE_TIMEOUT_MS = 30_000;
+export const MAX_CLI_NDJSON_BYTES = 1_048_576;
+const MAX_CLI_NDJSON_LINES = 5_000;
 const CLI_ANSI_ESCAPE_RE = /\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g;
+
+const OPENCODE_IGNORED_EVENT_TYPES = new Set([
+  "reasoning",
+  "thinking",
+  "step_start",
+  "step_finish",
+  "tool_use",
+  "tool_call",
+  "tool_result",
+  "error",
+]);
+
+const AIDER_FORBIDDEN_FLAGS = new Set([
+  "--yes",
+  "--yes-always",
+  "-y",
+  "--auto-commits",
+]);
+
+function isHostedProductionEnv(
+  env: NodeJS.ProcessEnv | Record<string, string | undefined>,
+): boolean {
+  const vercel = env.VERCEL !== undefined ? env.VERCEL : process.env.VERCEL;
+  if (vercel && vercel !== "0" && vercel !== "false") {
+    return true;
+  }
+  const nodeEnv =
+    env.NODE_ENV !== undefined ? env.NODE_ENV : process.env.NODE_ENV;
+  return nodeEnv === "production";
+}
+
+function productionRejectedMessage(label: string): string {
+  return `${label} is disabled in hosted production (production_rejected).`;
+}
+
+function productionRejectedFix(label: string): string {
+  return `Run AIssistLab on localhost (development mode) to use ${label}, or select a hosted API or gateway provider.`;
+}
+
+function extractStringField(
+  obj: Record<string, unknown>,
+  keys: readonly string[],
+): string | null {
+  for (const key of keys) {
+    const val = obj[key];
+    if (typeof val === "string" && val.length > 0) {
+      return val;
+    }
+  }
+  return null;
+}
+
+/** Extract bounded assistant text from OpenCode `--format json` NDJSON event lines. */
+export function extractOpenCodeNdjsonText(rawStdout: string): string {
+  const cleaned = rawStdout.replace(CLI_ANSI_ESCAPE_RE, "");
+  if (Buffer.byteLength(cleaned, "utf8") > MAX_CLI_NDJSON_BYTES) {
+    throw new Error("CLI NDJSON output exceeded maximum size limit.");
+  }
+
+  const lines = cleaned.split(/\r?\n/);
+  if (lines.length > MAX_CLI_NDJSON_LINES) {
+    throw new Error("CLI NDJSON output exceeded maximum line limit.");
+  }
+
+  let parsedJsonCount = 0;
+  const chunks: string[] = [];
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      continue;
+    }
+
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      continue;
+    }
+    parsedJsonCount += 1;
+
+    const obj = parsed as Record<string, unknown>;
+    const eventType =
+      typeof obj.type === "string" ? obj.type.trim().toLowerCase() : "";
+    if (eventType && OPENCODE_IGNORED_EVENT_TYPES.has(eventType)) {
+      continue;
+    }
+
+    const part = obj.part;
+    if (part && typeof part === "object" && !Array.isArray(part)) {
+      const partObj = part as Record<string, unknown>;
+      const partType =
+        typeof partObj.type === "string"
+          ? partObj.type.trim().toLowerCase()
+          : "";
+      if (!partType || !OPENCODE_IGNORED_EVENT_TYPES.has(partType)) {
+        const partText = extractStringField(partObj, ["text", "content"]);
+        if (partText) {
+          chunks.push(partText);
+          continue;
+        }
+      }
+    }
+
+    const delta = obj.delta;
+    if (delta && typeof delta === "object" && !Array.isArray(delta)) {
+      const deltaText = extractStringField(delta as Record<string, unknown>, [
+        "text",
+        "content",
+      ]);
+      if (deltaText) {
+        chunks.push(deltaText);
+        continue;
+      }
+    }
+
+    const message = obj.message;
+    if (message && typeof message === "object" && !Array.isArray(message)) {
+      const messageText = extractStringField(
+        message as Record<string, unknown>,
+        ["content", "text"],
+      );
+      if (messageText) {
+        chunks.push(messageText);
+        continue;
+      }
+    }
+
+    const topLevel = extractStringField(obj, [
+      "text",
+      "response",
+      "result",
+      "content",
+      "output",
+    ]);
+    if (topLevel) {
+      chunks.push(topLevel);
+    }
+  }
+
+  if (parsedJsonCount > 0) {
+    return chunks.join("").trim();
+  }
+  return cleaned.trim();
+}
+
+function extractOpenCodeNdjsonError(rawStdout: string): string | null {
+  const cleaned = rawStdout.replace(CLI_ANSI_ESCAPE_RE, "");
+  for (const rawLine of cleaned.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        continue;
+      }
+      const obj = parsed as Record<string, unknown>;
+      const eventType =
+        typeof obj.type === "string" ? obj.type.trim().toLowerCase() : "";
+      if (eventType !== "error") continue;
+      if (typeof obj.message === "string" && obj.message.trim()) {
+        return obj.message.trim();
+      }
+      if (typeof obj.error === "string" && obj.error.trim()) {
+        return obj.error.trim();
+      }
+      if (obj.error && typeof obj.error === "object" && !Array.isArray(obj.error)) {
+        const errMsg = (obj.error as { message?: unknown }).message;
+        if (typeof errMsg === "string" && errMsg.trim()) {
+          return errMsg.trim();
+        }
+      }
+    } catch {
+      /* Ignore malformed error line */
+    }
+  }
+  return null;
+}
+
+function assertSafeAiderArgs(args: string[]): string[] {
+  for (const arg of args) {
+    const flag = arg.split("=")[0]?.trim().toLowerCase();
+    if (flag && AIDER_FORBIDDEN_FLAGS.has(flag)) {
+      throw new Error(
+        "Aider adapter forbids auto-approve or auto-commit flags.",
+      );
+    }
+  }
+  for (const requiredFlag of ["--no-auto-commits", "--dry-run", "--no-git"]) {
+    if (!args.includes(requiredFlag)) {
+      throw new Error(
+        `Aider adapter requires ${requiredFlag} for no-write execution.`,
+      );
+    }
+  }
+  return args;
+}
 
 /** Normalize CLI stdout by stripping ANSI escapes and extracting common JSON envelope fields. */
 export function extractCliOutputText(rawStdout: string): string {
@@ -99,8 +307,8 @@ export function extractCliOutputText(rawStdout: string): string {
   return cleaned;
 }
 
-function createTier1CliAdapter(
-  config: Tier1CliAdapterConfig,
+function createCliAdapter(
+  config: CliAdapterConfig,
   deps: Tier1CliAdapterDeps = {},
 ): AiRuntimeProvider {
   const spec: CliDiscoverySpec = {
@@ -175,7 +383,9 @@ function createTier1CliAdapter(
     ]);
   }
 
-  return {
+  const extractOutputText = config.extractOutputText ?? extractCliOutputText;
+
+  const baseAdapter: AiRuntimeProvider = {
     id: config.id,
     label: config.label,
     kind: "agent_cli",
@@ -184,6 +394,16 @@ function createTier1CliAdapter(
     async discover(
       options?: ProviderDiscoveryOptions,
     ): Promise<ProviderDiscovery> {
+      const effectiveEnv = resolveEffectiveEnv();
+      if (config.requireLocalhostOnly && isHostedProductionEnv(effectiveEnv)) {
+        return {
+          providerId: config.id,
+          installed: false,
+          commandSource: "missing",
+          warnings: [productionRejectedMessage(config.label)],
+        };
+      }
+
       const result = await runDiscovery(options);
       return {
         providerId: result.providerId,
@@ -198,6 +418,27 @@ function createTier1CliAdapter(
     async getStatus(
       options?: ProviderDiscoveryOptions,
     ): Promise<ProviderStatus> {
+      const effectiveEnv = resolveEffectiveEnv();
+      if (config.requireLocalhostOnly && isHostedProductionEnv(effectiveEnv)) {
+        return {
+          providerId: config.id,
+          status: "blocked",
+          authState: "not_checked",
+          smokeState: resolveProviderSmokeState(
+            config.id,
+            buildProviderConfigFingerprint(config.id, ["production_rejected"]),
+          ),
+          message: productionRejectedMessage(config.label),
+          suggestedFix: productionRejectedFix(config.label),
+          capabilities: [...config.capabilities],
+          sanitizedDetails: {
+            commandDetected: null,
+            localOnly: true,
+            productionRejected: true,
+          },
+        };
+      }
+
       const discovery = await runDiscovery(options);
       const fingerprint = fingerprintFor(discovery);
       const smokeState = resolveProviderSmokeState(config.id, fingerprint);
@@ -234,13 +475,21 @@ function createTier1CliAdapter(
       }
 
       if (smokeState === "failed") {
+        const lastSmoke = getProviderSmokeTest(config.id);
+        const permissionBlocked =
+          lastSmoke?.errorCategory === "permission_required";
         return {
           providerId: config.id,
-          status: "failed",
+          status: permissionBlocked ? "blocked" : "failed",
           authState: "unknown",
           smokeState,
-          message: `${config.label} is installed, but the last smoke test failed.`,
-          suggestedFix: "Open Login or check CLI credentials, then run Test again.",
+          message: permissionBlocked
+            ? `${config.label} is installed, but requires non-interactive permission approval.`
+            : `${config.label} is installed, but the last smoke test failed.`,
+          suggestedFix: permissionBlocked
+            ? "Grant or approve non-interactive CLI permissions, then run Test again."
+            : (config.failedSmokeFixHint ??
+              "Open Login or check CLI credentials, then run Test again."),
           capabilities: [...config.capabilities],
           sanitizedDetails: {
             commandDetected: discovery.commandDisplay ?? null,
@@ -263,34 +512,26 @@ function createTier1CliAdapter(
       };
     },
 
-    async openLogin(): Promise<LoginLaunchResult> {
-      const discovery = await runDiscovery({ forceRefresh: true });
-      if (!discovery.installed || !discovery.resolvedCommand) {
-        throw new Error(`${config.label} is not installed. ${config.installHint}`);
-      }
-
-      const matched = discovery.matchedCommandName ?? discovery.commandDisplay ?? config.pathCommands[0];
-      const args = config.buildLoginArgs(matched);
-      const childEnv = buildSanitizedCliEnv(config.id, resolveEffectiveEnv());
-      launchLoginProcess(discovery.resolvedCommand, args, childEnv);
-
-      const displayCmd = [discovery.commandDisplay ?? matched, ...args]
-        .filter(Boolean)
-        .join(" ");
-
-      return sanitizeLoginLaunchResult({
-        providerId: config.id,
-        launched: true,
-        commandDisplay: displayCmd,
-        message: `Opened ${config.label} login command in a visible terminal.`,
-      });
-    },
-
     async test(): Promise<SmokeTestResult> {
       const effectiveEnv = resolveEffectiveEnv();
+      const testedAt = new Date().toISOString();
+
+      if (config.requireLocalhostOnly && isHostedProductionEnv(effectiveEnv)) {
+        return {
+          providerId: config.id,
+          ok: false,
+          status: "blocked",
+          errorCategory: "policy_blocked",
+          message: productionRejectedMessage(config.label),
+          testedAt,
+          configFingerprint: buildProviderConfigFingerprint(config.id, [
+            "production_rejected",
+          ]),
+        };
+      }
+
       const discovery = await runDiscovery({ forceRefresh: true });
       const fingerprint = fingerprintFor(discovery);
-      const testedAt = new Date().toISOString();
 
       if (!discovery.installed || !discovery.resolvedCommand) {
         return rememberProviderSmokeTest(
@@ -358,8 +599,70 @@ function createTier1CliAdapter(
         );
       }
 
-      const extracted = extractCliOutputText(proc.stdout);
+      let extracted = "";
+      try {
+        extracted = extractOutputText(proc.stdout);
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        return rememberProviderSmokeTest(
+          {
+            providerId: config.id,
+            ok: false,
+            status: "failed",
+            errorCategory: "unknown",
+            message: sanitizeProviderText(errMsg, effectiveEnv),
+            testedAt,
+            configFingerprint: fingerprint,
+          },
+          effectiveEnv,
+        );
+      }
+
       const output = sanitizeProviderText(extracted, effectiveEnv).trim();
+      const combinedOutput = [proc.stderr, proc.stdout].filter(Boolean).join("\n");
+
+      if (
+        config.detectInteractivePrompt &&
+        output !== "OK" &&
+        isInteractivePermissionPrompt(combinedOutput)
+      ) {
+        return rememberProviderSmokeTest(
+          {
+            providerId: config.id,
+            ok: false,
+            status: "blocked",
+            errorCategory: "permission_required",
+            message:
+              sanitizeProviderText(combinedOutput, effectiveEnv) ||
+              `${config.label} prompted for interactive permission confirmation.`,
+            testedAt,
+            configFingerprint: fingerprint,
+          },
+          effectiveEnv,
+        );
+      }
+
+      if (!output && config.extractOutputError) {
+        const eventError = config.extractOutputError(proc.stdout);
+        if (eventError) {
+          const classified = categorizeSmokeFailure({ rawOutput: eventError });
+          return rememberProviderSmokeTest(
+            {
+              providerId: config.id,
+              ok: false,
+              status: classified.status,
+              errorCategory: classified.category,
+              message:
+                sanitizeProviderText(eventError, effectiveEnv) ||
+                `${config.label} smoke test failed.`,
+              testedAt,
+              configFingerprint: fingerprint,
+            },
+            effectiveEnv,
+          );
+        }
+      }
+
       const ok = output === "OK";
       return rememberProviderSmokeTest(
         {
@@ -385,6 +688,16 @@ function createTier1CliAdapter(
         throw abortErr;
       }
       const effectiveEnv = resolveEffectiveEnv();
+      if (config.requireLocalhostOnly && isHostedProductionEnv(effectiveEnv)) {
+        yield {
+          type: "error",
+          code: "production_rejected",
+          message: productionRejectedMessage(config.label),
+          suggestedFix: productionRejectedFix(config.label),
+        };
+        return;
+      }
+
       const discovery = await runDiscovery();
       if (!discovery.installed || !discovery.resolvedCommand) {
         throw new Error(`${config.label} is not installed. ${config.installHint}`);
@@ -420,10 +733,47 @@ function createTier1CliAdapter(
           proc.error ||
           [proc.stderr, proc.stdout].filter(Boolean).join("\n") ||
           `${config.label} exited with code ${proc.code}.`;
+        const classified = categorizeSmokeFailure({ rawOutput: rawFailure });
+        if (classified.category === "permission_required") {
+          const safeDetail = sanitizeProviderText(rawFailure, effectiveEnv);
+          yield {
+            type: "error",
+            code: "permission_required",
+            message: safeDetail
+              ? `${config.label} requires non-interactive permission approval: ${safeDetail}`
+              : `${config.label} requires non-interactive permission approval.`,
+            suggestedFix: classified.suggestedFix,
+          };
+          return;
+        }
         throw new Error(sanitizeProviderText(rawFailure, effectiveEnv));
       }
 
-      const text = extractCliOutputText(proc.stdout);
+      const combinedOutput = [proc.stderr, proc.stdout].filter(Boolean).join("\n");
+      if (
+        config.detectInteractivePrompt &&
+        isInteractivePermissionPrompt(combinedOutput)
+      ) {
+        const safeDetail = sanitizeProviderText(combinedOutput, effectiveEnv);
+        yield {
+          type: "error",
+          code: "permission_required",
+          message: safeDetail
+            ? `${config.label} requires non-interactive permission approval: ${safeDetail}`
+            : `${config.label} requires non-interactive permission approval.`,
+          suggestedFix:
+            "Grant or approve non-interactive CLI permissions, then retry.",
+        };
+        return;
+      }
+
+      const text = extractOutputText(proc.stdout);
+      if (!text && config.extractOutputError) {
+        const eventError = config.extractOutputError(proc.stdout);
+        if (eventError) {
+          throw new Error(sanitizeProviderText(eventError, effectiveEnv));
+        }
+      }
       if (text) {
         yield { type: "text", text };
       }
@@ -433,12 +783,50 @@ function createTier1CliAdapter(
       return sanitizeProviderValue(value);
     },
   };
+
+  if (config.buildLoginArgs) {
+    const buildLoginArgs = config.buildLoginArgs;
+    baseAdapter.openLogin = async (): Promise<LoginLaunchResult> => {
+      const effectiveEnv = resolveEffectiveEnv();
+      if (config.requireLocalhostOnly && isHostedProductionEnv(effectiveEnv)) {
+        throw new Error(
+          `${config.label} login is disabled in hosted production (production_rejected).`,
+        );
+      }
+
+      const discovery = await runDiscovery({ forceRefresh: true });
+      if (!discovery.installed || !discovery.resolvedCommand) {
+        throw new Error(`${config.label} is not installed. ${config.installHint}`);
+      }
+
+      const matched =
+        discovery.matchedCommandName ??
+        discovery.commandDisplay ??
+        config.pathCommands[0];
+      const args = buildLoginArgs(matched);
+      const childEnv = buildSanitizedCliEnv(config.id, effectiveEnv);
+      launchLoginProcess(discovery.resolvedCommand, args, childEnv);
+
+      const displayCmd = [discovery.commandDisplay ?? matched, ...args]
+        .filter(Boolean)
+        .join(" ");
+
+      return sanitizeLoginLaunchResult({
+        providerId: config.id,
+        launched: true,
+        commandDisplay: displayCmd,
+        message: `Opened ${config.label} login command in a visible terminal.`,
+      });
+    };
+  }
+
+  return baseAdapter;
 }
 
 export function createTier1CliAdapters(
   deps: Tier1CliAdapterDeps = {},
 ): AiRuntimeProvider[] {
-  const configs: Tier1CliAdapterConfig[] = [
+  const configs: CliAdapterConfig[] = [
     {
       id: "gemini_cli",
       label: "Gemini CLI",
@@ -506,5 +894,52 @@ export function createTier1CliAdapters(
     },
   ];
 
-  return configs.map((config) => createTier1CliAdapter(config, deps));
+  return configs.map((config) => createCliAdapter(config, deps));
+}
+
+/** Create Tier-2 open-source local CLI adapters (OpenCode and Aider). */
+export function createTier2CliAdapters(
+  deps: Tier1CliAdapterDeps = {},
+): AiRuntimeProvider[] {
+  const configs: CliAdapterConfig[] = [
+    {
+      id: "opencode_cli",
+      label: "OpenCode",
+      explicitEnvKey: "OPENCODE_CLI_PATH",
+      pathCommands: ["opencode"],
+      capabilities: ["headless_text", "json_output", "local_only"],
+      installHint:
+        "Install OpenCode CLI (`opencode`) or set OPENCODE_CLI_PATH in Settings.",
+      requireLocalhostOnly: true,
+      failedSmokeFixHint:
+        "Open Login or configure a provider inside OpenCode, then run Test again.",
+      buildSmokeArgs: (_matched, prompt) => ["run", "--format", "json", prompt],
+      buildLoginArgs: () => ["auth", "login"],
+      extractOutputText: extractOpenCodeNdjsonText,
+      extractOutputError: extractOpenCodeNdjsonError,
+    },
+    {
+      id: "aider_cli",
+      label: "Aider",
+      explicitEnvKey: "AIDER_CLI_PATH",
+      pathCommands: ["aider"],
+      capabilities: ["headless_text", "local_only", "file_tools"],
+      installHint:
+        "Install Aider CLI (`aider`) or set AIDER_CLI_PATH in Settings.",
+      requireLocalhostOnly: true,
+      failedSmokeFixHint:
+        "Configure Aider provider API keys or .aider.conf.yml, then run Test again.",
+      buildSmokeArgs: (_matched, prompt) =>
+        assertSafeAiderArgs([
+          "--message",
+          prompt,
+          "--no-auto-commits",
+          "--dry-run",
+          "--no-git",
+        ]),
+      detectInteractivePrompt: true,
+    },
+  ];
+
+  return configs.map((config) => createCliAdapter(config, deps));
 }

@@ -42,6 +42,8 @@ export const PROVIDER_RUNTIME_KEYS = [
   "KIRO_CLI_PATH",
   "COPILOT_CLI_PATH",
   "QWEN_CLI_PATH",
+  "OPENCODE_CLI_PATH",
+  "AIDER_CLI_PATH",
 ] as const;
 
 export type ProviderRuntimeKey = (typeof PROVIDER_RUNTIME_KEYS)[number];

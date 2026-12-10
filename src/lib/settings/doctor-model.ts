@@ -94,6 +94,8 @@ export const KNOWN_RUNTIME_KEYS = [
   "KIRO_CLI_PATH",
   "COPILOT_CLI_PATH",
   "QWEN_CLI_PATH",
+  "OPENCODE_CLI_PATH",
+  "AIDER_CLI_PATH",
 ];
 
 export function isPlaceholderApiKey(value: string | undefined): boolean {

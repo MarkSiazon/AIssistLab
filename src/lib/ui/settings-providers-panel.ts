@@ -47,7 +47,7 @@ const PROVIDER_CATEGORY_ORDER: readonly {
     kind: "agent_cli",
     title: "Local Subscription CLIs",
     description:
-      "Local terminal-native AI CLIs using your local subscription or CLI auth.",
+      "Local terminal-native AI CLIs using your local subscription, API keys, or CLI auth (localhost only).",
   },
 ];
 

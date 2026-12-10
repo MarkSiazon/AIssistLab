@@ -72,15 +72,14 @@ function summarizeVersionOutput(
     : sanitized;
 }
 
-function safeCommandDisplay(
-  command: string,
-  source: Exclude<ProviderCommandSource, "missing">,
-): string {
-  if (source === "path") {
-    return path.basename(command);
-  }
-  const base = path.basename(command);
-  return source === "known_path" ? base : base;
+function portableBasename(command: string): string {
+  return command.includes("\\")
+    ? path.win32.basename(command)
+    : path.basename(command);
+}
+
+function safeCommandDisplay(command: string): string {
+  return portableBasename(command);
 }
 
 export async function discoverCliCommand(
@@ -104,7 +103,7 @@ export async function discoverCliCommand(
     const expanded = expandUserPath(explicitRaw, env);
     if (await fileExists(expanded)) {
       resolvedCommand = expanded;
-      matchedCommandName = path.basename(expanded);
+      matchedCommandName = portableBasename(expanded);
       commandSource = "explicit";
     } else {
       warnings.push(
@@ -119,7 +118,7 @@ export async function discoverCliCommand(
     for (const candidate of knownPaths) {
       if (await fileExists(candidate)) {
         resolvedCommand = candidate;
-        matchedCommandName = path.basename(candidate);
+        matchedCommandName = portableBasename(candidate);
         commandSource = "known_path";
         break;
       }
@@ -166,7 +165,7 @@ export async function discoverCliCommand(
     providerId: spec.providerId,
     installed: true,
     commandSource,
-    commandDisplay: safeCommandDisplay(resolvedCommand, commandSource),
+    commandDisplay: safeCommandDisplay(resolvedCommand),
     versionDisplay,
     warnings,
     resolvedCommand,
