@@ -22,6 +22,10 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const ANSI_ESCAPE_PATTERN = /\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g;
+const CONTROL_CHAR_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+const MAX_SANITIZED_TEXT_LENGTH = 4_000;
+
 export function sanitizeProviderText(
   value: string,
   env: NodeJS.ProcessEnv | Record<string, string | undefined> = process.env,
@@ -30,7 +34,11 @@ export function sanitizeProviderText(
     .filter((candidate): candidate is string => Boolean(candidate))
     .sort((a, b) => b.length - a.length);
 
-  let sanitized = sanitizeClaudeDisplayText(value, env);
+  let sanitized = value
+    .replace(ANSI_ESCAPE_PATTERN, "")
+    .replace(CONTROL_CHAR_PATTERN, "");
+
+  sanitized = sanitizeClaudeDisplayText(sanitized, env);
 
   for (const home of homeCandidates) {
     sanitized = sanitized.replace(new RegExp(escapeRegExp(home), "gi"), "~");
@@ -41,13 +49,28 @@ export function sanitizeProviderText(
     .replace(/\/home\/[^/\s\r\n"']+/gi, "~")
     .replace(/\/Users\/[^/\s\r\n"']+/gi, "~")
     .replace(/[A-Za-z]:\\Users\\[^\\\s\r\n"']+/gi, "~")
+    // Redact embedded credentials in URLs
+    .replace(/(https?:\/\/)[^/\s:@]+:[^/\s@]+@/gi, "$1[redacted]@")
+    // Redact secret query parameters
+    .replace(
+      /([?&](?:api[_-]?key|token|key|secret|access_token)=)[^&\s"'<>]+/gi,
+      "$1[redacted]",
+    )
     // Redact provider profile/config sub-paths
     .replace(PROVIDER_PROFILE_DIR_PATTERN, (_match, _home, dir: string, sub: string) => {
       const sep = sub.includes("\\") ? "\\" : "/";
       return `~${dir}${sep}<hidden>`;
     })
+    // Redact JWTs
+    .replace(
+      /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
+      "[redacted-jwt]",
+    )
     // Redact common API key & token formats
-    .replace(/\b(?:sk-[A-Za-z0-9._-]+|AIza[0-9A-Za-z_-]{10,}|gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[baprs]-[A-Za-z0-9-]+|pandev_[A-Za-z0-9._-]+|litellm_[A-Za-z0-9._-]+|or-[A-Za-z0-9._-]{8,})\b/gi, "[redacted-api-key]")
+    .replace(
+      /\b(?:sk-[A-Za-z0-9._-]+|AIza[0-9A-Za-z_-]{10,}|gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[baprs]-[A-Za-z0-9-]+|pandev_[A-Za-z0-9._-]+|litellm_[A-Za-z0-9._-]+|or-[A-Za-z0-9._-]{8,}|gsk_[A-Za-z0-9_-]{10,}|xai-[A-Za-z0-9_-]{10,}|hf_[A-Za-z0-9_-]{10,}|nvapi-[A-Za-z0-9_-]{10,})\b/gi,
+      "[redacted-api-key]",
+    )
     // Redact Authorization / x-api-key headers
     .replace(/\b(Authorization|x-api-key|api-key)\s*:\s*[^\r\n]+/gi, "$1: [redacted]")
     // Redact Bearer / Basic tokens
@@ -61,10 +84,13 @@ export function sanitizeProviderText(
     .replace(/\b(?:org_[A-Za-z0-9_-]{4,}|tenant_[A-Za-z0-9_-]{4,})\b/gi, "[redacted-org]")
     // Redact auth/token filenames
     .replace(TOKEN_FILE_PATTERN, "[redacted-auth-file]")
-    .replace(/\b\.netrc\b/gi, "[redacted-auth-file]");
+    .replace(/\b\.netrc\b/gi, "[redacted-auth-file]")
+    .trim();
 
-  // Collapse excessive whitespace and bound output length
-  return sanitized.trim();
+  if (sanitized.length > MAX_SANITIZED_TEXT_LENGTH) {
+    return `${sanitized.slice(0, MAX_SANITIZED_TEXT_LENGTH)}...`;
+  }
+  return sanitized;
 }
 
 function sanitizeUnknown(

@@ -1,4 +1,5 @@
 import {
+  MAX_STREAM_BUFFER_BYTES,
   extractOpenAiChatContent,
   extractOpenAiModelIds,
   fetchWithTimeout,
@@ -100,12 +101,19 @@ async function* streamOllamaChatResponse(
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
+    let finished = false;
 
     try {
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done) {
+          finished = true;
+          break;
+        }
         buffer += decoder.decode(value, { stream: true });
+        if (buffer.length > MAX_STREAM_BUFFER_BYTES) {
+          throw new Error("NDJSON stream buffer exceeded maximum size limit.");
+        }
         const lines = buffer.split(/\r?\n/);
         buffer = lines.pop() ?? "";
 
@@ -122,6 +130,7 @@ async function* streamOllamaChatResponse(
         }
       }
 
+      buffer += decoder.decode();
       const trailing = buffer.trim();
       if (trailing) {
         try {
@@ -133,6 +142,9 @@ async function* streamOllamaChatResponse(
         }
       }
     } finally {
+      if (!finished) {
+        await reader.cancel().catch(() => {});
+      }
       reader.releaseLock();
     }
     return;

@@ -15,6 +15,9 @@ export type ValidatedEndpointResult =
       reason: string;
     };
 
+export const MAX_STREAM_BUFFER_BYTES = 1_048_576;
+const DEFAULT_MAX_ERROR_BODY_BYTES = 131_072;
+
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
 function isLoopbackHostname(hostname: string): boolean {
@@ -24,10 +27,28 @@ function isLoopbackHostname(hostname: string): boolean {
 
 function isBlockedMetadataHost(hostname: string): boolean {
   const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
-  if (normalized === "169.254.169.254" || normalized === "metadata.google.internal") {
+  if (
+    normalized === "0.0.0.0" ||
+    normalized === "::" ||
+    normalized === "0:0:0:0:0:0:0:0" ||
+    normalized === "169.254.169.254" ||
+    normalized === "metadata.google.internal" ||
+    normalized === "metadata" ||
+    normalized === "100.100.100.200" ||
+    normalized === "fd00:ec2::254"
+  ) {
     return true;
   }
-  if (normalized.startsWith("169.254.") || normalized.startsWith("fe80:")) {
+  if (
+    normalized.startsWith("169.254.") ||
+    normalized.startsWith("fe80:") ||
+    normalized.startsWith("::ffff:127.") ||
+    normalized.startsWith("::ffff:7f00:") ||
+    normalized.startsWith("::ffff:169.254.") ||
+    normalized.startsWith("::ffff:a9fe:") ||
+    normalized === "::ffff:0.0.0.0" ||
+    normalized === "::ffff:0:0"
+  ) {
     return true;
   }
   return false;
@@ -142,11 +163,49 @@ export async function fetchWithTimeout(
   try {
     return await fetchImpl(url, {
       ...init,
+      redirect: init.redirect ?? "error",
       signal: controller.signal,
     });
   } finally {
     clearTimeout(timer);
     externalSignal?.removeEventListener("abort", onExternalAbort);
+  }
+}
+
+export async function readBoundedResponseText(
+  response: Response,
+  maxBytes = DEFAULT_MAX_ERROR_BODY_BYTES,
+): Promise<string> {
+  if (!response.body) {
+    return (await response.text().catch(() => "")).slice(0, maxBytes);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let totalBytes = 0;
+  let finished = false;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        finished = true;
+        break;
+      }
+      if (!value) continue;
+      const remaining = maxBytes - totalBytes;
+      if (remaining <= 0) break;
+      const chunk = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+      text += decoder.decode(chunk, { stream: true });
+      totalBytes += chunk.byteLength;
+      if (totalBytes >= maxBytes) break;
+    }
+    text += decoder.decode();
+    return text;
+  } finally {
+    if (!finished) {
+      await reader.cancel().catch(() => {});
+    }
+    reader.releaseLock();
   }
 }
 
@@ -188,30 +247,51 @@ export async function* streamOpenAiChatResponse(
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
+    let finished = false;
+
+    const processLine = (line: string): string | null => {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data:")) return null;
+      const data = trimmed.slice(5).trim();
+      if (!data || data === "[DONE]") return null;
+      try {
+        const chunk = JSON.parse(data) as unknown;
+        return extractOpenAiChatContent(chunk) || null;
+      } catch {
+        /* Ignore malformed SSE keepalive frames */
+        return null;
+      }
+    };
 
     try {
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done) {
+          finished = true;
+          break;
+        }
         buffer += decoder.decode(value, { stream: true });
+        if (buffer.length > MAX_STREAM_BUFFER_BYTES) {
+          throw new Error("SSE stream buffer exceeded maximum size limit.");
+        }
         const lines = buffer.split(/\r?\n/);
         buffer = lines.pop() ?? "";
 
         for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith("data:")) continue;
-          const data = trimmed.slice(5).trim();
-          if (!data || data === "[DONE]") continue;
-          try {
-            const chunk = JSON.parse(data) as unknown;
-            const text = extractOpenAiChatContent(chunk);
-            if (text) yield text;
-          } catch {
-            /* Ignore malformed SSE keepalive frames */
-          }
+          const text = processLine(line);
+          if (text) yield text;
         }
       }
+
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        const text = processLine(buffer);
+        if (text) yield text;
+      }
     } finally {
+      if (!finished) {
+        await reader.cancel().catch(() => {});
+      }
       reader.releaseLock();
     }
     return;
