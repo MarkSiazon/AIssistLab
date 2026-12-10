@@ -1,4 +1,12 @@
 import {
+  extractOpenAiChatContent,
+  fetchWithTimeout,
+  isNonPlaceholderSetting,
+  readBoundedResponseText,
+  streamOpenAiChatResponse,
+  validateProviderEndpoint,
+} from "@/lib/providers/http-endpoint";
+import {
   sanitizeProviderText,
   sanitizeProviderValue,
 } from "@/lib/providers/sanitize";
@@ -32,32 +40,6 @@ const PANDEV_GATEWAY_CAPABILITIES: readonly ProviderCapability[] = [
   "api_key_auth",
 ];
 
-function isNonPlaceholderValue(value: string | undefined): boolean {
-  const trimmed = value?.trim();
-  return Boolean(
-    trimmed &&
-      trimmed !== "your-api-key-here" &&
-      trimmed !== "changeme",
-  );
-}
-
-function normalizeBaseUrl(raw: string): string {
-  return raw.trim().replace(/\/+$/, "");
-}
-
-function extractChatCompletionContent(payload: unknown): string {
-  if (!payload || typeof payload !== "object") return "";
-  const choices = (payload as { choices?: unknown }).choices;
-  if (!Array.isArray(choices) || choices.length === 0) return "";
-  const first = choices[0] as {
-    message?: { content?: unknown };
-    delta?: { content?: unknown };
-  };
-  // Explicitly read message.content / delta.content and ignore reasoning_content
-  const content = first?.message?.content ?? first?.delta?.content;
-  return typeof content === "string" ? content : "";
-}
-
 export interface PanDevGatewayAdapterDeps {
   env?: NodeJS.ProcessEnv | Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
@@ -86,12 +68,18 @@ export function createPanDevGatewayAdapter(
       readSetting("PANDEV_API_BASE") ??
       readSetting("PANDEV_BASE_URL") ??
       readSetting("PANDEV_API_BASE_URL");
-    const hasEndpoint = isNonPlaceholderValue(rawEndpoint);
+    const hasEndpoint = isNonPlaceholderSetting(rawEndpoint);
     const rawApiKey = readSetting("PANDEV_API_KEY");
-    const hasApiKey = isNonPlaceholderValue(rawApiKey);
-    const effectiveBaseUrl = normalizeBaseUrl(
-      hasEndpoint && rawEndpoint ? rawEndpoint : DEFAULT_PANDEV_API_BASE,
+    const hasApiKey = isNonPlaceholderSetting(rawApiKey);
+    const candidateBaseUrl =
+      hasEndpoint && rawEndpoint ? rawEndpoint : DEFAULT_PANDEV_API_BASE;
+    const validation = validateProviderEndpoint(
+      candidateBaseUrl,
+      "https_or_loopback",
     );
+    const effectiveBaseUrl = validation.ok
+      ? validation.baseUrl
+      : DEFAULT_PANDEV_API_BASE;
     const model =
       selection?.model?.trim() ||
       readSetting("AI_PROVIDER_MODEL")?.trim() ||
@@ -101,6 +89,7 @@ export function createPanDevGatewayAdapter(
       hasEndpoint,
       hasApiKey,
       apiKey: hasApiKey && rawApiKey ? rawApiKey.trim() : undefined,
+      validation,
       effectiveBaseUrl,
       model,
     };
@@ -109,7 +98,7 @@ export function createPanDevGatewayAdapter(
   function buildFingerprint(selection?: ProviderSelection): string {
     const cfg = readGatewayConfig(selection);
     return buildProviderConfigFingerprint("pandev_gateway", [
-      cfg.effectiveBaseUrl,
+      cfg.validation.ok ? cfg.validation.baseUrl : "invalid-endpoint",
       cfg.hasApiKey ? "key-present" : "free-mode",
       cfg.model,
     ]);
@@ -125,35 +114,6 @@ export function createPanDevGatewayAdapter(
     return headers;
   }
 
-  async function fetchWithTimeout(
-    url: string,
-    init: RequestInit,
-    timeoutMs: number,
-    externalSignal?: AbortSignal,
-  ): Promise<Response> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-    const onExternalAbort = () => controller.abort();
-    if (externalSignal) {
-      if (externalSignal.aborted) {
-        controller.abort();
-      } else {
-        externalSignal.addEventListener("abort", onExternalAbort, { once: true });
-      }
-    }
-
-    try {
-      return await fetchImpl(url, {
-        ...init,
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timer);
-      externalSignal?.removeEventListener("abort", onExternalAbort);
-    }
-  }
-
   return {
     id: "pandev_gateway",
     label: "PanDev Gateway",
@@ -161,10 +121,12 @@ export function createPanDevGatewayAdapter(
     capabilities: PANDEV_GATEWAY_CAPABILITIES,
 
     async discover(): Promise<ProviderDiscovery> {
-      const { hasEndpoint, hasApiKey } = readGatewayConfig();
-      const configured = hasEndpoint || hasApiKey;
+      const { hasEndpoint, hasApiKey, validation } = readGatewayConfig();
+      const configured = (hasEndpoint || hasApiKey) && validation.ok;
       const warnings: string[] = [];
-      if (hasEndpoint && !hasApiKey) {
+      if (!validation.ok) {
+        warnings.push(validation.reason);
+      } else if (hasEndpoint && !hasApiKey) {
         warnings.push(
           "PANDEV_API_KEY is not set; using PanDev gateway without an API key (free router mode).",
         );
@@ -184,11 +146,28 @@ export function createPanDevGatewayAdapter(
     },
 
     async getStatus(): Promise<ProviderStatus> {
-      const { hasEndpoint, hasApiKey } = readGatewayConfig();
+      const { hasEndpoint, hasApiKey, validation } = readGatewayConfig();
       const smokeState = resolveProviderSmokeState(
         "pandev_gateway",
         buildFingerprint(),
       );
+
+      if (!validation.ok) {
+        return {
+          providerId: "pandev_gateway",
+          status: "failed",
+          authState: hasApiKey ? "signed_in" : "not_checked",
+          smokeState,
+          message: sanitizeProviderText(validation.reason, deps.env),
+          suggestedFix:
+            "Set a valid https:// or loopback PANDEV_API_BASE URL in Settings.",
+          capabilities: [...PANDEV_GATEWAY_CAPABILITIES],
+          sanitizedDetails: {
+            endpointConfigured: hasEndpoint,
+            apiKeyConfigured: hasApiKey,
+          },
+        };
+      }
 
       if (hasEndpoint && hasApiKey) {
         return {
@@ -263,10 +242,27 @@ export function createPanDevGatewayAdapter(
       const cfg = readGatewayConfig(selection);
       const fingerprint = buildFingerprint(selection);
       const testedAt = new Date().toISOString();
-      const url = `${cfg.effectiveBaseUrl}/chat/completions`;
+
+      if (!cfg.validation.ok) {
+        return rememberProviderSmokeTest(
+          {
+            providerId: "pandev_gateway",
+            ok: false,
+            status: "failed",
+            errorCategory: "policy_blocked",
+            message: sanitizeProviderText(cfg.validation.reason, deps.env),
+            testedAt,
+            configFingerprint: fingerprint,
+          },
+          deps.env,
+        );
+      }
+
+      const url = `${cfg.validation.baseUrl}/chat/completions`;
 
       try {
         const response = await fetchWithTimeout(
+          fetchImpl,
           url,
           {
             method: "POST",
@@ -282,7 +278,7 @@ export function createPanDevGatewayAdapter(
         );
 
         if (!response.ok) {
-          const errorBody = await response.text().catch(() => "");
+          const errorBody = await readBoundedResponseText(response).catch(() => "");
           const classified = categorizeSmokeFailure({
             httpStatus: response.status,
             rawOutput: errorBody || `HTTP ${response.status}`,
@@ -308,7 +304,7 @@ export function createPanDevGatewayAdapter(
         }
 
         const payload = (await response.json()) as unknown;
-        const rawContent = extractChatCompletionContent(payload);
+        const rawContent = extractOpenAiChatContent(payload);
         const safeContent = sanitizeProviderText(rawContent, deps.env).trim();
         const ok = safeContent === "OK";
 
@@ -357,7 +353,11 @@ export function createPanDevGatewayAdapter(
 
     async *generate(input: GenerateInput): AsyncIterable<GenerateEvent> {
       const cfg = readGatewayConfig();
-      const url = `${cfg.effectiveBaseUrl}/chat/completions`;
+      if (!cfg.validation.ok) {
+        throw new Error(sanitizeProviderText(cfg.validation.reason, deps.env));
+      }
+
+      const url = `${cfg.validation.baseUrl}/chat/completions`;
       const messages = input.context
         ? [
             { role: "system", content: input.context },
@@ -366,6 +366,7 @@ export function createPanDevGatewayAdapter(
         : [{ role: "user", content: input.prompt }];
 
       const response = await fetchWithTimeout(
+        fetchImpl,
         url,
         {
           method: "POST",
@@ -382,7 +383,7 @@ export function createPanDevGatewayAdapter(
       );
 
       if (!response.ok) {
-        const errorText = await response.text().catch(() => "");
+        const errorText = await readBoundedResponseText(response).catch(() => "");
         throw new Error(
           sanitizeProviderText(
             errorText
@@ -393,45 +394,7 @@ export function createPanDevGatewayAdapter(
         );
       }
 
-      const contentType = response.headers.get("content-type") ?? "";
-      if (contentType.includes("text/event-stream") && response.body) {
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split(/\r?\n/);
-            buffer = lines.pop() ?? "";
-
-            for (const line of lines) {
-              const trimmed = line.trim();
-              if (!trimmed.startsWith("data:")) continue;
-              const data = trimmed.slice(5).trim();
-              if (!data || data === "[DONE]") continue;
-              try {
-                const chunk = JSON.parse(data) as unknown;
-                const text = extractChatCompletionContent(chunk);
-                if (text) {
-                  yield { type: "text", text };
-                }
-              } catch {
-                /* Ignore malformed SSE keepalive frames */
-              }
-            }
-          }
-        } finally {
-          reader.releaseLock();
-        }
-        return;
-      }
-
-      const payload = (await response.json()) as unknown;
-      const text = extractChatCompletionContent(payload);
-      if (text) {
+      for await (const text of streamOpenAiChatResponse(response)) {
         yield { type: "text", text };
       }
     },

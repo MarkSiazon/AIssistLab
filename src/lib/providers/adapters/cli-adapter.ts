@@ -66,6 +66,38 @@ export interface Tier1CliAdapterDeps extends CliDiscoveryDeps {
 
 const DISCOVERY_CACHE_TTL_MS = 10_000;
 const DEFAULT_SMOKE_TIMEOUT_MS = 30_000;
+const CLI_ANSI_ESCAPE_RE = /\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g;
+
+/** Normalize CLI stdout by stripping ANSI escapes and extracting common JSON envelope fields. */
+export function extractCliOutputText(rawStdout: string): string {
+  const cleaned = rawStdout.replace(CLI_ANSI_ESCAPE_RE, "").trim();
+  if (!cleaned.startsWith("{")) {
+    return cleaned;
+  }
+  try {
+    const parsed = JSON.parse(cleaned) as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const obj = parsed as Record<string, unknown>;
+      for (const key of ["response", "result", "text", "content", "output"]) {
+        if (typeof obj[key] === "string" && obj[key].trim()) {
+          return obj[key].trim();
+        }
+      }
+      const message = obj.message;
+      if (
+        message &&
+        typeof message === "object" &&
+        typeof (message as { content?: unknown }).content === "string" &&
+        (message as { content: string }).content.trim()
+      ) {
+        return (message as { content: string }).content.trim();
+      }
+    }
+  } catch {
+    /* Non-JSON or partial brace output falls back to cleaned plain text */
+  }
+  return cleaned;
+}
 
 function createTier1CliAdapter(
   config: Tier1CliAdapterConfig,
@@ -326,7 +358,8 @@ function createTier1CliAdapter(
         );
       }
 
-      const output = sanitizeProviderText(proc.stdout, effectiveEnv).trim();
+      const extracted = extractCliOutputText(proc.stdout);
+      const output = sanitizeProviderText(extracted, effectiveEnv).trim();
       const ok = output === "OK";
       return rememberProviderSmokeTest(
         {
@@ -346,6 +379,11 @@ function createTier1CliAdapter(
     },
 
     async *generate(input: GenerateInput): AsyncIterable<GenerateEvent> {
+      if (input.abortSignal?.aborted) {
+        const abortErr = new Error(`${config.label} generation aborted.`);
+        abortErr.name = "AbortError";
+        throw abortErr;
+      }
       const effectiveEnv = resolveEffectiveEnv();
       const discovery = await runDiscovery();
       if (!discovery.installed || !discovery.resolvedCommand) {
@@ -361,6 +399,12 @@ function createTier1CliAdapter(
         : input.prompt;
       const args = config.buildSmokeArgs(matched, fullPrompt);
       const childEnv = buildSanitizedCliEnv(config.id, effectiveEnv);
+
+      if (input.abortSignal?.aborted) {
+        const abortErr = new Error(`${config.label} generation aborted.`);
+        abortErr.name = "AbortError";
+        throw abortErr;
+      }
 
       const proc = await runSmokeProcess(discovery.resolvedCommand, args, {
         env: childEnv,
@@ -379,7 +423,7 @@ function createTier1CliAdapter(
         throw new Error(sanitizeProviderText(rawFailure, effectiveEnv));
       }
 
-      const text = proc.stdout.trim();
+      const text = extractCliOutputText(proc.stdout);
       if (text) {
         yield { type: "text", text };
       }
