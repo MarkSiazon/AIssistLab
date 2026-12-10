@@ -1773,6 +1773,8 @@ async function runSettingsSmoke(page, baseUrl, workspacePath, settingsImportPath
       "Kiro CLI CLI",
       "GitHub Copilot CLI CLI",
       "Qwen Code CLI",
+      "OpenCode CLI",
+      "Aider CLI",
       "Ollama Local server",
       "LM Studio Local server",
       "LiteLLM API gateway",
