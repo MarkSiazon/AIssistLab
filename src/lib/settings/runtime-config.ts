@@ -45,6 +45,9 @@ export const PROVIDER_RUNTIME_KEYS = [
   "OPENCODE_CLI_PATH",
   "AIDER_CLI_PATH",
   "CURSOR_AGENT_CLI_PATH",
+  "CONTINUE_CLI_PATH",
+  "GOOSE_CLI_PATH",
+  "CLINE_CLI_PATH",
 ] as const;
 
 export type ProviderRuntimeKey = (typeof PROVIDER_RUNTIME_KEYS)[number];

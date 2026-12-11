@@ -110,25 +110,29 @@ Adapters should be added progressively. The first provider in each tier should p
 ### Continue CLI
 
 - Command: `cn`
-- Smoke test candidate: `cn -p "Reply exactly: OK"`
-- Auth: Continue account/API key or local provider config.
-- Current status: not found on PATH locally.
-- Main risk: project has changed direction over time; adapter should validate current package and docs before implementation.
+- Smoke test: `cn -p "Reply exactly: OK" --readonly --format json` (guarded by `assertSafeContinueArgs` forbidding `--auto` and `--allow`)
+- Auth: `cn login` or `CONTINUE_API_KEY`
+- Current status: implemented (`continue_cli`) with read-only headless JSON guard and localhost-only production gate (`production_rejected`); not found on PATH locally.
+- Main risk: headless mode requires `--readonly` to block write tools cleanly.
 - Source: [Continue CLI guide](https://docs.continue.dev/guides/cli), [Continue CLI quickstart](https://docs.continue.dev/cli/quickstart)
 
 ### Goose
 
-- Command: research before implementation.
-- Adapter kind: likely `agent_cli`.
-- Status: catalog candidate, not yet validated for this roadmap.
-- Main risk: command, auth, and output contracts need official source validation.
+- Command: `goose`
+- Smoke test: `goose run --no-session --output-format json --text "Reply exactly: OK"` with `GOOSE_MODE=chat` forced in child env (guarded by `assertSafeGooseArgs` forbidding `--with-extension`, `--with-builtin`, `--with-remote-extension`, and `--auto`)
+- Auth: `goose configure`
+- Current status: implemented (`goose_cli`) with `GOOSE_MODE=chat` read-only isolation, `--no-session` ephemeral execution, and localhost-only production gate (`production_rejected`); not found on PATH locally.
+- Main risk: default non-chat permission modes allow file/shell tool execution unless `GOOSE_MODE=chat` is enforced.
+- Source: [Goose documentation](https://block.github.io/goose/)
 
 ### Cline
 
-- Command: research before implementation.
-- Adapter kind: likely IDE/extension-first unless a maintained CLI is verified.
-- Status: catalog candidate, not yet validated for this roadmap.
-- Main risk: extension-first tools may not have stable headless CLI behavior.
+- Command: `cline`
+- Smoke test: `cline --plan --json --auto-approve false "Reply exactly: OK"` (guarded by `assertSafeClineArgs` forbidding `-y`, `--yolo`, and non-false `--auto-approve`)
+- Auth: `cline auth`
+- Current status: implemented (`cline_cli`) with `--plan --json --auto-approve false` read-only guard, `run_result` JSON envelope parsing, and localhost-only production gate (`production_rejected`); not found on PATH locally.
+- Main risk: omitting `--plan` or passing `-y` enters Act/YOLO mode.
+- Source: [Cline CLI docs](https://docs.cline.bot/)
 
 ### OpenRouter Gateway
 
