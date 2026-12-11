@@ -7,7 +7,10 @@ import {
 } from "@/lib/providers";
 import {
   MAX_CLI_NDJSON_BYTES,
+  assertSafeClineArgs,
+  assertSafeContinueArgs,
   assertSafeCursorAgentArgs,
+  assertSafeGooseArgs,
   extractCursorAgentJsonError,
   extractCursorAgentJsonText,
 } from "@/lib/providers/adapters/cli-adapter";
@@ -628,6 +631,264 @@ async function main() {
   assert.equal(scrubbed.includes("grok_secret_token_999"), false);
   assert.equal(scrubbed.includes("topsecretjwt12345"), false);
   assert.equal(scrubbed.includes("alice@example.com"), false);
+
+  // 9. Continue, Goose, and Cline Tier-3 adapters
+  const tier3MissingAdapters = createTier3CliAdapters({
+    env: { NODE_ENV: "development", PATH: "/usr/bin" },
+    platform: "linux",
+    fileExists: async () => false,
+    commandOnPath: async () => false,
+  });
+  assert.deepEqual(
+    tier3MissingAdapters.map((a) => a.id),
+    ["cursor_agent_cli", "continue_cli", "goose_cli", "cline_cli"],
+  );
+  const tier3MissingReg = createProviderRegistry(tier3MissingAdapters);
+  const tier3MissingSummary = await tier3MissingReg.discoverAll({
+    env: { AI_PROVIDER: "continue_cli" },
+  });
+  assert.equal(tier3MissingSummary.installedCount, 0);
+  assert.equal(tier3MissingSummary.missingCount, 4);
+
+  const missingContinue = tier3MissingSummary.providers.find(
+    (p) => p.id === "continue_cli",
+  );
+  const missingGoose = tier3MissingSummary.providers.find(
+    (p) => p.id === "goose_cli",
+  );
+  const missingCline = tier3MissingSummary.providers.find(
+    (p) => p.id === "cline_cli",
+  );
+  assert.ok(missingContinue && missingGoose && missingCline);
+  assert.match(missingContinue.suggestedFix ?? "", /CONTINUE_CLI_PATH/);
+  assert.match(missingGoose.suggestedFix ?? "", /GOOSE_CLI_PATH/);
+  assert.match(missingCline.suggestedFix ?? "", /CLINE_CLI_PATH/);
+
+  // Arg safety guards for Continue, Goose, and Cline
+  assert.deepEqual(
+    assertSafeContinueArgs(["-p", "Reply OK", "--readonly", "--format", "json"]),
+    ["-p", "Reply OK", "--readonly", "--format", "json"],
+  );
+  assert.throws(
+    () =>
+      assertSafeContinueArgs([
+        "-p",
+        "Reply OK",
+        "--readonly",
+        "--format",
+        "json",
+        "--auto",
+      ]),
+    /forbids/i,
+  );
+  assert.throws(
+    () =>
+      assertSafeContinueArgs([
+        "-p",
+        "Reply OK",
+        "--readonly",
+        "--format",
+        "json",
+        "--allow",
+        "Write",
+      ]),
+    /forbids/i,
+  );
+  assert.throws(
+    () => assertSafeContinueArgs(["-p", "Reply OK", "--format", "json"]),
+    /requires --readonly/i,
+  );
+
+  assert.deepEqual(
+    assertSafeGooseArgs([
+      "run",
+      "--no-session",
+      "--output-format",
+      "json",
+      "--text",
+      "Reply OK",
+    ]),
+    ["run", "--no-session", "--output-format", "json", "--text", "Reply OK"],
+  );
+  for (const forbiddenGoose of [
+    "--with-extension",
+    "--with-builtin",
+    "--with-remote-extension",
+    "--auto",
+  ]) {
+    assert.throws(
+      () =>
+        assertSafeGooseArgs([
+          "run",
+          "--no-session",
+          "--output-format",
+          "json",
+          "--text",
+          "Reply OK",
+          forbiddenGoose,
+        ]),
+      /forbids/i,
+    );
+  }
+  assert.throws(
+    () =>
+      assertSafeGooseArgs(["run", "--output-format", "json", "--text", "Reply OK"]),
+    /requires --no-session/i,
+  );
+
+  assert.deepEqual(
+    assertSafeClineArgs(["--plan", "--json", "--auto-approve", "false", "Reply OK"]),
+    ["--plan", "--json", "--auto-approve", "false", "Reply OK"],
+  );
+  for (const forbiddenCline of ["-y", "--yolo", "--auto-approve=true"]) {
+    assert.throws(
+      () =>
+        assertSafeClineArgs([
+          "--plan",
+          "--json",
+          "--auto-approve",
+          "false",
+          forbiddenCline,
+          "Reply OK",
+        ]),
+      /forbids/i,
+    );
+  }
+  assert.throws(
+    () =>
+      assertSafeClineArgs(["--json", "--auto-approve", "false", "Reply OK"]),
+    /requires --plan/i,
+  );
+
+  assert.equal(
+    extractCursorAgentJsonText('{"type":"run_result","text":"OK"}'),
+    "OK",
+  );
+
+  // Live-mocked smoke, env isolation (including GOOSE_MODE=chat), and openLogin
+  const recordedCalls: {
+    command: string;
+    args: string[];
+    env: NodeJS.ProcessEnv;
+  }[] = [];
+  const recordedLogins: { command: string; args: string[] }[] = [];
+  const liveTier3 = createTier3CliAdapters({
+    env: {
+      NODE_ENV: "development",
+      PATH: "/usr/bin",
+      GOOSE_MODE: "auto",
+      CONTINUE_API_KEY: "cnt_keep_me",
+      GROK_BUILD_API_KEY: "grok_drop_me",
+      PANDEV_API_KEY: "pandev_drop_me",
+    },
+    platform: "linux",
+    fileExists: async () => false,
+    commandOnPath: async () => true,
+    runVersionCommand: async () => ({
+      code: 0,
+      stdout: "1.0.0",
+      stderr: "",
+      timedOut: false,
+    }),
+    runSmokeProcess: async (command, args, options) => {
+      recordedCalls.push({ command, args, env: options.env });
+      const stdout =
+        command === "cline"
+          ? '{"type":"run_result","text":"OK"}'
+          : '{"type":"result","result":"OK"}';
+      return { code: 0, stdout, stderr: "", timedOut: false };
+    },
+    launchLoginProcess: (command, args) => {
+      recordedLogins.push({ command, args });
+    },
+  });
+
+  for (const id of ["continue_cli", "goose_cli", "cline_cli"]) {
+    const adapter = liveTier3.find((a) => a.id === id)!;
+    const smoke = await adapter.test!();
+    assert.equal(smoke.ok, true, `${id} smoke should pass`);
+    assert.equal(smoke.status, "passed");
+    await adapter.openLogin!();
+  }
+
+  const continueCall = recordedCalls.find((c) => c.command === "cn")!;
+  assert.equal(continueCall.args.includes("--readonly"), true);
+  assert.equal(continueCall.env.GROK_BUILD_API_KEY, undefined);
+  assert.equal(continueCall.env.PANDEV_API_KEY, undefined);
+
+  const gooseCall = recordedCalls.find((c) => c.command === "goose")!;
+  assert.equal(gooseCall.args.includes("--no-session"), true);
+  assert.equal(gooseCall.env.GOOSE_MODE, "chat");
+  assert.equal(gooseCall.env.GROK_BUILD_API_KEY, undefined);
+
+  const clineCall = recordedCalls.find((c) => c.command === "cline")!;
+  assert.equal(clineCall.args.includes("--plan"), true);
+  assert.equal(clineCall.args.includes("--json"), true);
+  assert.equal(clineCall.args[clineCall.args.indexOf("--auto-approve") + 1], "false");
+
+  assert.deepEqual(recordedLogins, [
+    { command: "cn", args: ["login"] },
+    { command: "goose", args: ["configure"] },
+    { command: "cline", args: ["auth"] },
+  ]);
+
+  // Hosted production gate (production_rejected) blocks ALL 4 Tier-3 adapters without spawning
+  for (const hostedEnv of [
+    { VERCEL: "1", NODE_ENV: "development" },
+    { NODE_ENV: "production" },
+  ]) {
+    let spawnedHosted = false;
+    const hostedTier3 = createTier3CliAdapters({
+      env: { ...hostedEnv, PATH: "/usr/bin" },
+      platform: "linux",
+      fileExists: async () => {
+        spawnedHosted = true;
+        return true;
+      },
+      commandOnPath: async () => {
+        spawnedHosted = true;
+        return true;
+      },
+      runSmokeProcess: async () => {
+        spawnedHosted = true;
+        return { code: 0, stdout: "OK", stderr: "", timedOut: false };
+      },
+    });
+    for (const adapter of hostedTier3) {
+      const smoke = await adapter.test!();
+      assert.equal(smoke.ok, false);
+      assert.equal(smoke.status, "blocked");
+      assert.equal(smoke.errorCategory, "policy_blocked");
+      assert.match(smoke.message, /production_rejected/);
+      await assert.rejects(adapter.openLogin!(), /production_rejected/);
+    }
+    assert.equal(spawnedHosted, false);
+  }
+
+  for (const id of ["continue_cli", "goose_cli", "cline_cli"]) {
+    assert.deepEqual(getProviderRoutingTags(id, "agent_cli"), ["code_edit"]);
+    const sanitized = buildSanitizedCliEnv(id, {
+      CONTINUE_API_KEY: "cnt_keep",
+      GROK_BUILD_API_KEY: "grok_drop",
+      PANDEV_API_KEY: "pandev_drop",
+    });
+    assert.equal(sanitized.GROK_BUILD_API_KEY, undefined);
+    assert.equal(sanitized.PANDEV_API_KEY, undefined);
+  }
+
+  const scrubbedTier3 = sanitizeProviderText(
+    [
+      "~/.continue/config.yaml",
+      "/home/alicedev/.goose/config.yaml",
+      "C:\\Users\\AliceDev\\.cline\\secrets.json",
+      "CONTINUE_API_KEY=cnt_secret_999",
+    ].join("\n"),
+    { USERPROFILE: "C:\\Users\\AliceDev", HOME: "/home/alicedev" },
+  );
+  assert.equal(scrubbedTier3.includes("AliceDev"), false);
+  assert.equal(scrubbedTier3.includes("config.yaml"), false);
+  assert.equal(scrubbedTier3.includes("secrets.json"), false);
+  assert.equal(scrubbedTier3.includes("cnt_secret_999"), false);
 
   clearProviderSmokeStates();
   clearProviderEvents();
