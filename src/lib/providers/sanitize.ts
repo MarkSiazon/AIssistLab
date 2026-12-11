@@ -13,7 +13,7 @@ const SENSITIVE_KEY_PATTERN =
   /^(?:email|mail|account|account_?id|account_?name|org|org_?id|org_?name|organization|tenant|tenant_?id|tenant_?name|user|user_?id|username|login|token|access_?token|refresh_?token|session_?token|id_?token|api_?key|secret|secret_?key|password|passwd|authorization|auth_?header|cookie|credentials|token_?path|config_?path|auth_?path|home_?dir|home_?path|profile_?dir|profile_?path)$/i;
 
 const PROVIDER_PROFILE_DIR_PATTERN =
-  /(~|\/home\/[^/\s"']+|\/Users\/[^/\s"']+|[A-Za-z]:\\Users\\[^\\\s"']+)([\\/]\.(?:claude-profiles|claude|gemini|codex|kiro|copilot|qwen|opencode|aider|config[\\/][^\\/\s"']+|local[\\/]share[\\/][^\\/\s"']+))([\\/][^\\/\s\r\n"']+)/gi;
+  /(~|\/home\/[^/\s"']+|\/Users\/[^/\s"']+|[A-Za-z]:\\Users\\[^\\\s"']+)([\\/]\.(?:claude-profiles|claude|gemini|codex|kiro|copilot|qwen|opencode|aider|cursor|config[\\/][^\\/\s"']+|local[\\/]share[\\/][^\\/\s"']+))([\\/][^\\/\s\r\n"']+)/gi;
 
 const TOKEN_FILE_PATTERN =
   /\b(?:credentials|auth|token|tokens|session|sessions|oauth[^\\/\s"']*)\.(?:json|yaml|yml|toml|txt|ini|env)\b/gi;
@@ -61,6 +61,14 @@ export function sanitizeProviderText(
       const sep = sub.includes("\\") ? "\\" : "/";
       return `~${dir}${sep}<hidden>`;
     })
+    // Redact Windows AppData cursor-agent / Cursor sub-paths (also works if %USERPROFILE% was folded to ~)
+    .replace(
+      /(~|[A-Za-z]:\\Users\\[^\\\s"']+)([\\/]AppData[\\/](?:Local|Roaming)[\\/](?:cursor-agent|Cursor))([\\/][^\s\r\n"']+)/gi,
+      (_match, _home, dir: string, sub: string) => {
+        const sep = sub.includes("\\") ? "\\" : "/";
+        return `~${dir}${sep}<hidden>`;
+      },
+    )
     // Redact JWTs
     .replace(
       /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
@@ -68,7 +76,7 @@ export function sanitizeProviderText(
     )
     // Redact common API key & token formats
     .replace(
-      /\b(?:sk-[A-Za-z0-9._-]+|AIza[0-9A-Za-z_-]{10,}|gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[baprs]-[A-Za-z0-9-]+|pandev_[A-Za-z0-9._-]+|litellm_[A-Za-z0-9._-]+|or-[A-Za-z0-9._-]{8,}|gsk_[A-Za-z0-9_-]{10,}|xai-[A-Za-z0-9_-]{10,}|hf_[A-Za-z0-9_-]{10,}|nvapi-[A-Za-z0-9_-]{10,})\b/gi,
+      /\b(?:sk-[A-Za-z0-9._-]+|AIza[0-9A-Za-z_-]{10,}|gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[baprs]-[A-Za-z0-9-]+|pandev_[A-Za-z0-9._-]+|litellm_[A-Za-z0-9._-]+|or-[A-Za-z0-9._-]{8,}|gsk_[A-Za-z0-9_-]{10,}|xai-[A-Za-z0-9_-]{10,}|hf_[A-Za-z0-9_-]{10,}|nvapi-[A-Za-z0-9_-]{10,}|crsr_[A-Za-z0-9_-]{10,})\b/gi,
       "[redacted-api-key]",
     )
     // Redact explicit env-style secret assignments
