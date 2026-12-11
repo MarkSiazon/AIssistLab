@@ -300,6 +300,18 @@ const CONFLICTING_SECRETS_BY_PROVIDER: Record<string, readonly string[]> = {
     "COPILOT_GITHUB_TOKEN",
     "KIRO_API_KEY",
   ],
+  cursor_agent_cli: [
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "PANDEV_API_KEY",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "COPILOT_GITHUB_TOKEN",
+    "KIRO_API_KEY",
+    "GROK_BUILD_API_KEY",
+  ],
 };
 
 export function buildSanitizedCliEnv(

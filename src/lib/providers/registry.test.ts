@@ -24,6 +24,7 @@ async function main() {
     "qwen_cli",
     "opencode_cli",
     "aider_cli",
+    "cursor_agent_cli",
     "ollama",
     "lm_studio",
     "litellm",

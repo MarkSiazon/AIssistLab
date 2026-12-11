@@ -1,3 +1,4 @@
+import path from "node:path";
 import { createAsyncTtlCache } from "@/lib/async-ttl-cache";
 import {
   discoverCliCommand,
@@ -44,6 +45,7 @@ interface CliAdapterConfig {
   id: string;
   label: string;
   explicitEnvKey: ProviderRuntimeKey;
+  knownInstallPaths?: CliDiscoverySpec["knownInstallPaths"];
   pathCommands: readonly string[];
   versionArgs?: readonly string[];
   capabilities: readonly ProviderCapability[];
@@ -93,6 +95,20 @@ const AIDER_FORBIDDEN_FLAGS = new Set([
   "--yes-always",
   "-y",
   "--auto-commits",
+]);
+
+const CURSOR_AGENT_FORBIDDEN_FLAGS = new Set([
+  "-f",
+  "--force",
+  "--yolo",
+  "--approve-mcps",
+  "--trust",
+  "--auto-review",
+]);
+
+const CURSOR_AGENT_IGNORED_EVENT_TYPES = new Set([
+  ...OPENCODE_IGNORED_EVENT_TYPES,
+  "system",
 ]);
 
 function isHostedProductionEnv(
@@ -276,6 +292,229 @@ function assertSafeAiderArgs(args: string[]): string[] {
   return args;
 }
 
+function readFlagValue(args: readonly string[], flagName: string): string | null {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? "";
+    if (arg === flagName) {
+      return args[i + 1] ?? null;
+    }
+    if (arg.startsWith(`${flagName}=`)) {
+      return arg.slice(flagName.length + 1);
+    }
+  }
+  return null;
+}
+
+/** Validate that Cursor Agent CLI arguments enforce read-only headless JSON execution. */
+export function assertSafeCursorAgentArgs(args: string[]): string[] {
+  for (const arg of args) {
+    const flag = arg.split("=")[0]?.trim().toLowerCase();
+    if (flag && CURSOR_AGENT_FORBIDDEN_FLAGS.has(flag)) {
+      throw new Error(
+        `Cursor Agent adapter forbids auto-approve or unsafe flag (${flag}).`,
+      );
+    }
+  }
+
+  if (!args.includes("--print") && !args.includes("-p")) {
+    throw new Error("Cursor Agent adapter requires --print for headless execution.");
+  }
+
+  const mode = readFlagValue(args, "--mode")?.trim().toLowerCase();
+  if (mode !== "ask" && mode !== "plan") {
+    throw new Error(
+      'Cursor Agent adapter requires --mode ask or --mode plan for read-only execution.',
+    );
+  }
+
+  const outputFormat = readFlagValue(args, "--output-format")
+    ?.trim()
+    .toLowerCase();
+  if (outputFormat !== "json") {
+    throw new Error(
+      "Cursor Agent adapter requires --output-format json for headless execution.",
+    );
+  }
+
+  return args;
+}
+
+function extractMessageContentText(content: unknown): string | null {
+  if (typeof content === "string" && content.length > 0) {
+    return content;
+  }
+  if (Array.isArray(content)) {
+    const parts: string[] = [];
+    for (const item of content) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const itemObj = item as Record<string, unknown>;
+      const itemType =
+        typeof itemObj.type === "string"
+          ? itemObj.type.trim().toLowerCase()
+          : "";
+      if (itemType && itemType !== "text" && itemType !== "output_text") {
+        continue;
+      }
+      if (typeof itemObj.text === "string" && itemObj.text.length > 0) {
+        parts.push(itemObj.text);
+      }
+    }
+    return parts.length > 0 ? parts.join("") : null;
+  }
+  return null;
+}
+
+function parseJsonPayloadObjects(cleaned: string): Record<string, unknown>[] {
+  if (Buffer.byteLength(cleaned, "utf8") > MAX_CLI_NDJSON_BYTES) {
+    throw new Error("CLI JSON output exceeded maximum size limit.");
+  }
+
+  const trimmedAll = cleaned.trim();
+  if (trimmedAll.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmedAll) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return [parsed as Record<string, unknown>];
+      }
+    } catch {
+      /* Fall through to NDJSON line-by-line parsing */
+    }
+  }
+
+  const lines = cleaned.split(/\r?\n/);
+  if (lines.length > MAX_CLI_NDJSON_LINES) {
+    throw new Error("CLI JSON output exceeded maximum line limit.");
+  }
+
+  const objects: Record<string, unknown>[] = [];
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        objects.push(parsed as Record<string, unknown>);
+      }
+    } catch {
+      /* Ignore non-JSON or malformed line */
+    }
+  }
+  return objects;
+}
+
+/** Extract bounded assistant text from Cursor Agent `--output-format json` JSON or NDJSON output. */
+export function extractCursorAgentJsonText(rawStdout: string): string {
+  const cleaned = rawStdout.replace(CLI_ANSI_ESCAPE_RE, "");
+  const objects = parseJsonPayloadObjects(cleaned);
+  if (objects.length === 0) {
+    return cleaned.trim();
+  }
+
+  const chunks: string[] = [];
+  let resultText: string | null = null;
+
+  for (const obj of objects) {
+    const eventType =
+      typeof obj.type === "string" ? obj.type.trim().toLowerCase() : "";
+    if (obj.is_error === true) continue;
+    if (eventType && CURSOR_AGENT_IGNORED_EVENT_TYPES.has(eventType)) {
+      continue;
+    }
+
+    if (eventType === "result") {
+      const finalText = extractStringField(obj, [
+        "result",
+        "text",
+        "response",
+        "content",
+        "output",
+      ]);
+      if (finalText) {
+        resultText = finalText;
+      }
+      continue;
+    }
+
+    const delta = obj.delta;
+    if (delta && typeof delta === "object" && !Array.isArray(delta)) {
+      const deltaText = extractStringField(delta as Record<string, unknown>, [
+        "text",
+        "content",
+      ]);
+      if (deltaText) {
+        chunks.push(deltaText);
+        continue;
+      }
+    }
+
+    const message = obj.message;
+    if (message && typeof message === "object" && !Array.isArray(message)) {
+      const messageObj = message as Record<string, unknown>;
+      const msgContent = extractMessageContentText(messageObj.content);
+      if (msgContent) {
+        chunks.push(msgContent);
+        continue;
+      }
+      if (typeof messageObj.text === "string" && messageObj.text.length > 0) {
+        chunks.push(messageObj.text);
+        continue;
+      }
+    }
+
+    const topLevel = extractStringField(obj, [
+      "result",
+      "text",
+      "response",
+      "content",
+      "output",
+    ]);
+    if (topLevel) {
+      chunks.push(topLevel);
+    }
+  }
+
+  return chunks.join("").trim() || resultText?.trim() || "";
+}
+
+/** Extract error message from Cursor Agent JSON/NDJSON error envelopes. */
+export function extractCursorAgentJsonError(rawStdout: string): string | null {
+  const cleaned = rawStdout.replace(CLI_ANSI_ESCAPE_RE, "");
+  const lines = cleaned.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        continue;
+      }
+      const obj = parsed as Record<string, unknown>;
+      const eventType =
+        typeof obj.type === "string" ? obj.type.trim().toLowerCase() : "";
+      const isError = obj.is_error === true || eventType === "error";
+      if (!isError) continue;
+      if (typeof obj.message === "string" && obj.message.trim()) {
+        return obj.message.trim();
+      }
+      if (typeof obj.error === "string" && obj.error.trim()) {
+        return obj.error.trim();
+      }
+      if (obj.error && typeof obj.error === "object" && !Array.isArray(obj.error)) {
+        const errMsg = (obj.error as { message?: unknown }).message;
+        if (typeof errMsg === "string" && errMsg.trim()) {
+          return errMsg.trim();
+        }
+      }
+      if (obj.is_error === true && typeof obj.result === "string" && obj.result.trim()) {
+        return obj.result.trim();
+      }
+    } catch {
+      /* Ignore malformed error line */
+    }
+  }
+  return null;
+}
+
 /** Normalize CLI stdout by stripping ANSI escapes and extracting common JSON envelope fields. */
 export function extractCliOutputText(rawStdout: string): string {
   const cleaned = rawStdout.replace(CLI_ANSI_ESCAPE_RE, "").trim();
@@ -314,6 +553,7 @@ function createCliAdapter(
   const spec: CliDiscoverySpec = {
     providerId: config.id,
     explicitEnvKey: config.explicitEnvKey,
+    knownInstallPaths: config.knownInstallPaths,
     pathCommands: config.pathCommands,
     versionArgs: config.versionArgs ?? ["--version"],
   };
@@ -937,6 +1177,60 @@ export function createTier2CliAdapters(
           "--dry-run",
           "--no-git",
         ]),
+      detectInteractivePrompt: true,
+    },
+  ];
+
+  return configs.map((config) => createCliAdapter(config, deps));
+}
+
+/** Create Tier-3 CLI adapters (Cursor Agent CLI). */
+export function createTier3CliAdapters(
+  deps: Tier1CliAdapterDeps = {},
+): AiRuntimeProvider[] {
+  const configs: CliAdapterConfig[] = [
+    {
+      id: "cursor_agent_cli",
+      label: "Cursor Agent",
+      explicitEnvKey: "CURSOR_AGENT_CLI_PATH",
+      knownInstallPaths: (env, platform) => {
+        if (platform === "win32") {
+          const localAppData = env.LOCALAPPDATA?.trim();
+          if (!localAppData) return [];
+          return [
+            path.win32.join(localAppData, "cursor-agent", "cursor-agent.cmd"),
+            path.win32.join(localAppData, "cursor-agent", "cursor-agent.ps1"),
+          ];
+        }
+        const home = env.HOME?.trim();
+        if (!home) return [];
+        return [path.posix.join(home, ".local", "bin", "cursor-agent")];
+      },
+      pathCommands: ["cursor-agent"],
+      capabilities: [
+        "headless_text",
+        "json_output",
+        "local_only",
+        "subscription_auth",
+        "api_key_auth",
+      ],
+      installHint:
+        "Install Cursor Agent CLI (`cursor-agent`) or set CURSOR_AGENT_CLI_PATH in Settings.",
+      requireLocalhostOnly: true,
+      failedSmokeFixHint:
+        "Run `cursor-agent login` (or set CURSOR_API_KEY locally), then run Test again.",
+      buildSmokeArgs: (_matched, prompt) =>
+        assertSafeCursorAgentArgs([
+          "--print",
+          "--mode",
+          "ask",
+          "--output-format",
+          "json",
+          prompt,
+        ]),
+      buildLoginArgs: () => ["login"],
+      extractOutputText: extractCursorAgentJsonText,
+      extractOutputError: extractCursorAgentJsonError,
       detectInteractivePrompt: true,
     },
   ];

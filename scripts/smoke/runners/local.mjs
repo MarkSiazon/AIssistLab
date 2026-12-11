@@ -1775,6 +1775,7 @@ async function runSettingsSmoke(page, baseUrl, workspacePath, settingsImportPath
       "Qwen Code CLI",
       "OpenCode CLI",
       "Aider CLI",
+      "Cursor Agent CLI",
       "Ollama Local server",
       "LM Studio Local server",
       "LiteLLM API gateway",

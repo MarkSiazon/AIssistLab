@@ -8,6 +8,7 @@ import { createClaudeCliAdapter } from "@/lib/providers/adapters/claude-cli";
 import {
   createTier1CliAdapters,
   createTier2CliAdapters,
+  createTier3CliAdapters,
 } from "@/lib/providers/adapters/cli-adapter";
 import {
   createLmStudioAdapter,
@@ -244,6 +245,7 @@ export function getDefaultProviderRegistry(): ProviderRegistry {
       createClaudeCliAdapter(),
       ...createTier1CliAdapters(),
       ...createTier2CliAdapters(),
+      ...createTier3CliAdapters(),
       createOllamaAdapter(),
       createLmStudioAdapter(),
       createLiteLlmAdapter(),

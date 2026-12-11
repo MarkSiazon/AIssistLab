@@ -96,6 +96,7 @@ export const KNOWN_RUNTIME_KEYS = [
   "QWEN_CLI_PATH",
   "OPENCODE_CLI_PATH",
   "AIDER_CLI_PATH",
+  "CURSOR_AGENT_CLI_PATH",
 ];
 
 export function isPlaceholderApiKey(value: string | undefined): boolean {
