@@ -101,10 +101,10 @@ Adapters should be added progressively. The first provider in each tier should p
 ### Cursor Agent
 
 - Command: `cursor-agent`
-- Smoke test: validate with local help/runtime before implementation.
-- Auth: Cursor account/subscription.
-- Current status: installed on this development machine.
-- Main risk: official docs are less extractable through current tooling, and exact headless output/control behavior needs local validation.
+- Smoke test: `cursor-agent --print --mode ask --output-format json "Reply exactly: OK"` (guarded by `assertSafeCursorAgentArgs` forbidding `-f`/`--force`/`--yolo`/`--approve-mcps`/`--trust`/`--auto-review`)
+- Auth: `cursor-agent login` subscription auth or local `CURSOR_API_KEY` (`GROK_BUILD_API_KEY` stripped in sanitized env)
+- Current status: implemented (`cursor_agent_cli`) with Windows `%LOCALAPPDATA%\cursor-agent` + POSIX `~/.local/bin/cursor-agent` discovery, bounded JSON/NDJSON parser, and localhost-only production gate (`production_rejected`); installed on this development machine (`2026.12.02-8b70b6c`).
+- Main risk: headless `--print` mode enables tools by default unless explicitly pinned to `--mode ask` / `--mode plan`.
 - Source: [Cursor CLI overview](https://cursor.com/docs/cli/overview), [Cursor CLI product page](https://cursor.com/cli)
 
 ### Continue CLI

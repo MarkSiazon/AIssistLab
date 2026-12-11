@@ -27,6 +27,7 @@ export { createClaudeCliAdapter } from "@/lib/providers/adapters/claude-cli";
 export {
   createTier1CliAdapters,
   createTier2CliAdapters,
+  createTier3CliAdapters,
 } from "@/lib/providers/adapters/cli-adapter";
 export {
   createLmStudioAdapter,
