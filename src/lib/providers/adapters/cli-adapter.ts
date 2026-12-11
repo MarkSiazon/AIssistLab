@@ -1198,8 +1198,8 @@ export function createTier3CliAdapters(
           const localAppData = env.LOCALAPPDATA?.trim();
           if (!localAppData) return [];
           return [
-            path.win32.join(localAppData, "cursor-agent", "cursor-agent.cmd"),
             path.win32.join(localAppData, "cursor-agent", "cursor-agent.ps1"),
+            path.win32.join(localAppData, "cursor-agent", "cursor-agent.cmd"),
           ];
         }
         const home = env.HOME?.trim();

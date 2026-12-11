@@ -96,6 +96,33 @@ async function main() {
   assert.equal(missingCard.supportsLogin, true);
 
   // 2. Discovery precedence: explicit > known_path (win32 & posix) > PATH
+  const [winPs1PreferredAdapter] = createTier3CliAdapters({
+    env: {
+      NODE_ENV: "development",
+      LOCALAPPDATA: "C:\\Users\\AliceDev\\AppData\\Local",
+    },
+    platform: "win32",
+    fileExists: async (candidate) =>
+      candidate ===
+        "C:\\Users\\AliceDev\\AppData\\Local\\cursor-agent\\cursor-agent.ps1" ||
+      candidate ===
+        "C:\\Users\\AliceDev\\AppData\\Local\\cursor-agent\\cursor-agent.cmd",
+    commandOnPath: async () => false,
+    runVersionCommand: async () => ({
+      code: 0,
+      stdout: "2026.12.02-8b70b6c",
+      stderr: "",
+      timedOut: false,
+    }),
+  });
+  const winPs1PreferredDisc = await winPs1PreferredAdapter.discover({
+    forceRefresh: true,
+  });
+  assert.equal(winPs1PreferredDisc.installed, true);
+  assert.equal(winPs1PreferredDisc.commandSource, "known_path");
+  assert.equal(winPs1PreferredDisc.commandDisplay, "cursor-agent.ps1");
+  assert.equal(winPs1PreferredDisc.versionDisplay, "2026.12.02-8b70b6c");
+
   const [winKnownAdapter] = createTier3CliAdapters({
     env: {
       NODE_ENV: "development",

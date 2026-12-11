@@ -14,6 +14,61 @@ export function sanitizeCliOutput(value: string): string {
   return sanitizeClaudeDisplayText(value);
 }
 
+export interface SpawnInvocation {
+  command: string;
+  args: string[];
+  windowsVerbatimArguments?: boolean;
+}
+
+function validateBatchPart(value: string, label: string): void {
+  if (/[&|<>^%\r\n\0]/.test(value)) {
+    throw new Error(
+      `CLI batch ${label} contains unsupported shell characters.`,
+    );
+  }
+}
+
+/**
+ * Wrap Windows `.ps1` and `.cmd`/`.bat` shims so Node `spawn(..., { shell: false })`
+ * executes them cleanly without hitting `EINVAL` on newer Node releases.
+ */
+export function resolveSpawnInvocation(
+  command: string,
+  args: string[],
+  platform: NodeJS.Platform = process.platform,
+): SpawnInvocation {
+  if (platform !== "win32") {
+    return { command, args };
+  }
+
+  if (/\.ps1$/i.test(command)) {
+    for (const part of [command, ...args]) {
+      if (/\0/.test(part)) {
+        throw new Error("CLI script invocation contains unsupported NUL byte.");
+      }
+    }
+    return {
+      command: "powershell.exe",
+      args: ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", command, ...args],
+    };
+  }
+
+  if (/\.(?:cmd|bat)$/i.test(command)) {
+    validateBatchPart(command, "command");
+    for (const arg of args) {
+      validateBatchPart(arg, "argument");
+    }
+    const cmdLine = [quoteForCmd(command), ...args.map(quoteForCmd)].join(" ");
+    return {
+      command: "cmd.exe",
+      args: ["/d", "/s", "/c", `"${cmdLine}"`],
+      windowsVerbatimArguments: true,
+    };
+  }
+
+  return { command, args };
+}
+
 export function runProcess(
   command: string,
   args: string[],
@@ -30,13 +85,32 @@ export function runProcess(
     let settled = false;
     let timedOut = false;
 
-    const child = spawn(command, args, {
-      cwd: options.cwd ?? process.cwd(),
-      env: options.env ?? process.env,
-      shell: false,
-      stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: options.windowsHide ?? true,
-    });
+    let child: ReturnType<typeof spawn>;
+    try {
+      const invocation = resolveSpawnInvocation(command, args);
+      child = spawn(invocation.command, invocation.args, {
+        cwd: options.cwd ?? process.cwd(),
+        env: options.env ?? process.env,
+        shell: false,
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: options.windowsHide ?? true,
+        ...(invocation.windowsVerbatimArguments
+          ? { windowsVerbatimArguments: true }
+          : {}),
+      });
+    } catch (error) {
+      settled = true;
+      resolve({
+        code: null,
+        stdout,
+        stderr,
+        timedOut: false,
+        error: sanitizeCliOutput(
+          error instanceof Error ? error.message : String(error),
+        ),
+      });
+      return;
+    }
 
     const timeout = setTimeout(() => {
       timedOut = true;
