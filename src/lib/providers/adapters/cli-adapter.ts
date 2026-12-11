@@ -51,6 +51,7 @@ interface CliAdapterConfig {
   capabilities: readonly ProviderCapability[];
   installHint: string;
   requireLocalhostOnly?: boolean;
+  extraChildEnv?: Record<string, string>;
   buildSmokeArgs: (matchedCommand: string, prompt: string) => string[];
   buildLoginArgs?: (matchedCommand: string) => string[];
   extractOutputText?: (rawStdout: string) => string;
@@ -339,6 +340,89 @@ export function assertSafeCursorAgentArgs(args: string[]): string[] {
   return args;
 }
 
+const CONTINUE_FORBIDDEN_FLAGS = new Set(["--auto", "--allow"]);
+const GOOSE_FORBIDDEN_FLAGS = new Set([
+  "--with-extension",
+  "--with-builtin",
+  "--with-remote-extension",
+  "--auto",
+]);
+const CLINE_FORBIDDEN_FLAGS = new Set(["-y", "--yolo"]);
+
+/** Validate that Continue CLI (`cn`) arguments enforce read-only headless JSON execution. */
+export function assertSafeContinueArgs(args: string[]): string[] {
+  for (const arg of args) {
+    const flag = arg.split("=")[0]?.trim().toLowerCase();
+    if (flag && CONTINUE_FORBIDDEN_FLAGS.has(flag)) {
+      throw new Error(
+        `Continue CLI adapter forbids auto-approve or write-tool flag (${flag}).`,
+      );
+    }
+  }
+  if (!args.includes("-p") && !args.includes("--print")) {
+    throw new Error("Continue CLI adapter requires -p/--print for headless execution.");
+  }
+  if (!args.includes("--readonly")) {
+    throw new Error("Continue CLI adapter requires --readonly for no-write execution.");
+  }
+  if (readFlagValue(args, "--format")?.trim().toLowerCase() !== "json") {
+    throw new Error("Continue CLI adapter requires --format json.");
+  }
+  return args;
+}
+
+/** Validate that Goose CLI (`goose`) arguments enforce session-less headless JSON execution. */
+export function assertSafeGooseArgs(args: string[]): string[] {
+  for (const arg of args) {
+    const flag = arg.split("=")[0]?.trim().toLowerCase();
+    if (flag && GOOSE_FORBIDDEN_FLAGS.has(flag)) {
+      throw new Error(
+        `Goose adapter forbids extension or auto-approve flag (${flag}).`,
+      );
+    }
+  }
+  if (!args.includes("run")) {
+    throw new Error("Goose adapter requires the `run` subcommand.");
+  }
+  if (!args.includes("--no-session")) {
+    throw new Error("Goose adapter requires --no-session.");
+  }
+  if (readFlagValue(args, "--output-format")?.trim().toLowerCase() !== "json") {
+    throw new Error("Goose adapter requires --output-format json.");
+  }
+  if (!args.includes("--text")) {
+    throw new Error("Goose adapter requires --text.");
+  }
+  return args;
+}
+
+/** Validate that Cline CLI (`cline`) arguments enforce plan-mode read-only JSON execution. */
+export function assertSafeClineArgs(args: string[]): string[] {
+  for (const arg of args) {
+    const lower = arg.trim().toLowerCase();
+    const flag = lower.split("=")[0] ?? "";
+    if (CLINE_FORBIDDEN_FLAGS.has(flag)) {
+      throw new Error(`Cline adapter forbids auto-approve flag (${flag}).`);
+    }
+    if (flag === "--auto-approve" && lower.includes("=")) {
+      const val = lower.slice("--auto-approve=".length).trim();
+      if (val !== "false") {
+        throw new Error("Cline adapter forbids --auto-approve values other than false.");
+      }
+    }
+  }
+  if (!args.includes("--plan") && !args.includes("-p")) {
+    throw new Error("Cline adapter requires --plan for read-only execution.");
+  }
+  if (!args.includes("--json")) {
+    throw new Error("Cline adapter requires --json.");
+  }
+  if (readFlagValue(args, "--auto-approve")?.trim().toLowerCase() !== "false") {
+    throw new Error("Cline adapter requires --auto-approve false.");
+  }
+  return args;
+}
+
 function extractMessageContentText(content: unknown): string | null {
   if (typeof content === "string" && content.length > 0) {
     return content;
@@ -421,7 +505,7 @@ export function extractCursorAgentJsonText(rawStdout: string): string {
       continue;
     }
 
-    if (eventType === "result") {
+    if (eventType === "result" || eventType === "run_result") {
       const finalText = extractStringField(obj, [
         "result",
         "text",
@@ -793,7 +877,10 @@ function createCliAdapter(
         discovery.commandDisplay ??
         config.pathCommands[0];
       const args = config.buildSmokeArgs(matched, SMOKE_TEST_PROMPT);
-      const childEnv = buildSanitizedCliEnv(config.id, effectiveEnv);
+      const childEnv: NodeJS.ProcessEnv = {
+        ...buildSanitizedCliEnv(config.id, effectiveEnv),
+        ...config.extraChildEnv,
+      };
 
       const proc = await runSmokeProcess(discovery.resolvedCommand, args, {
         env: childEnv,
@@ -951,7 +1038,10 @@ function createCliAdapter(
         ? `${input.context}\n\nUser question:\n${input.prompt}`
         : input.prompt;
       const args = config.buildSmokeArgs(matched, fullPrompt);
-      const childEnv = buildSanitizedCliEnv(config.id, effectiveEnv);
+      const childEnv: NodeJS.ProcessEnv = {
+        ...buildSanitizedCliEnv(config.id, effectiveEnv),
+        ...config.extraChildEnv,
+      };
 
       if (input.abortSignal?.aborted) {
         const abortErr = new Error(`${config.label} generation aborted.`);
@@ -1184,7 +1274,7 @@ export function createTier2CliAdapters(
   return configs.map((config) => createCliAdapter(config, deps));
 }
 
-/** Create Tier-3 CLI adapters (Cursor Agent CLI). */
+/** Create Tier-3 CLI adapters (Cursor Agent, Continue CLI, Goose, and Cline). */
 export function createTier3CliAdapters(
   deps: Tier1CliAdapterDeps = {},
 ): AiRuntimeProvider[] {
@@ -1229,6 +1319,91 @@ export function createTier3CliAdapters(
           prompt,
         ]),
       buildLoginArgs: () => ["login"],
+      extractOutputText: extractCursorAgentJsonText,
+      extractOutputError: extractCursorAgentJsonError,
+      detectInteractivePrompt: true,
+    },
+    {
+      id: "continue_cli",
+      label: "Continue CLI",
+      explicitEnvKey: "CONTINUE_CLI_PATH",
+      pathCommands: ["cn"],
+      capabilities: [
+        "headless_text",
+        "json_output",
+        "local_only",
+        "subscription_auth",
+        "api_key_auth",
+      ],
+      installHint:
+        "Install Continue CLI (`cn`) or set CONTINUE_CLI_PATH in Settings.",
+      requireLocalhostOnly: true,
+      failedSmokeFixHint:
+        "Run `cn login` (or set CONTINUE_API_KEY locally), then run Test again.",
+      buildSmokeArgs: (_matched, prompt) =>
+        assertSafeContinueArgs(["-p", prompt, "--readonly", "--format", "json"]),
+      buildLoginArgs: () => ["login"],
+      extractOutputText: extractCursorAgentJsonText,
+      extractOutputError: extractCursorAgentJsonError,
+      detectInteractivePrompt: true,
+    },
+    {
+      id: "goose_cli",
+      label: "Goose",
+      explicitEnvKey: "GOOSE_CLI_PATH",
+      pathCommands: ["goose"],
+      capabilities: [
+        "headless_text",
+        "json_output",
+        "local_only",
+        "api_key_auth",
+      ],
+      installHint:
+        "Install Goose CLI (`goose`) or set GOOSE_CLI_PATH in Settings.",
+      requireLocalhostOnly: true,
+      extraChildEnv: { GOOSE_MODE: "chat" },
+      failedSmokeFixHint:
+        "Run `goose configure` to set up a local provider, then run Test again.",
+      buildSmokeArgs: (_matched, prompt) =>
+        assertSafeGooseArgs([
+          "run",
+          "--no-session",
+          "--output-format",
+          "json",
+          "--text",
+          prompt,
+        ]),
+      buildLoginArgs: () => ["configure"],
+      extractOutputText: extractCursorAgentJsonText,
+      extractOutputError: extractCursorAgentJsonError,
+      detectInteractivePrompt: true,
+    },
+    {
+      id: "cline_cli",
+      label: "Cline",
+      explicitEnvKey: "CLINE_CLI_PATH",
+      pathCommands: ["cline"],
+      capabilities: [
+        "headless_text",
+        "json_output",
+        "local_only",
+        "subscription_auth",
+        "api_key_auth",
+      ],
+      installHint:
+        "Install Cline CLI (`cline`) or set CLINE_CLI_PATH in Settings.",
+      requireLocalhostOnly: true,
+      failedSmokeFixHint:
+        "Run `cline auth` to configure a provider locally, then run Test again.",
+      buildSmokeArgs: (_matched, prompt) =>
+        assertSafeClineArgs([
+          "--plan",
+          "--json",
+          "--auto-approve",
+          "false",
+          prompt,
+        ]),
+      buildLoginArgs: () => ["auth"],
       extractOutputText: extractCursorAgentJsonText,
       extractOutputError: extractCursorAgentJsonError,
       detectInteractivePrompt: true,

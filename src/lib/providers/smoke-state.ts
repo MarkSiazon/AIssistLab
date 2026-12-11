@@ -312,6 +312,30 @@ const CONFLICTING_SECRETS_BY_PROVIDER: Record<string, readonly string[]> = {
     "KIRO_API_KEY",
     "GROK_BUILD_API_KEY",
   ],
+  continue_cli: [
+    "PANDEV_API_KEY",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "COPILOT_GITHUB_TOKEN",
+    "KIRO_API_KEY",
+    "GROK_BUILD_API_KEY",
+  ],
+  goose_cli: [
+    "PANDEV_API_KEY",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "COPILOT_GITHUB_TOKEN",
+    "KIRO_API_KEY",
+    "GROK_BUILD_API_KEY",
+  ],
+  cline_cli: [
+    "PANDEV_API_KEY",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "COPILOT_GITHUB_TOKEN",
+    "KIRO_API_KEY",
+    "GROK_BUILD_API_KEY",
+  ],
 };
 
 export function buildSanitizedCliEnv(

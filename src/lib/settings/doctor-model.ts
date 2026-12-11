@@ -97,6 +97,9 @@ export const KNOWN_RUNTIME_KEYS = [
   "OPENCODE_CLI_PATH",
   "AIDER_CLI_PATH",
   "CURSOR_AGENT_CLI_PATH",
+  "CONTINUE_CLI_PATH",
+  "GOOSE_CLI_PATH",
+  "CLINE_CLI_PATH",
 ];
 
 export function isPlaceholderApiKey(value: string | undefined): boolean {

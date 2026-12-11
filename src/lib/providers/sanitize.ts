@@ -13,7 +13,7 @@ const SENSITIVE_KEY_PATTERN =
   /^(?:email|mail|account|account_?id|account_?name|org|org_?id|org_?name|organization|tenant|tenant_?id|tenant_?name|user|user_?id|username|login|token|access_?token|refresh_?token|session_?token|id_?token|api_?key|secret|secret_?key|password|passwd|authorization|auth_?header|cookie|credentials|token_?path|config_?path|auth_?path|home_?dir|home_?path|profile_?dir|profile_?path)$/i;
 
 const PROVIDER_PROFILE_DIR_PATTERN =
-  /(~|\/home\/[^/\s"']+|\/Users\/[^/\s"']+|[A-Za-z]:\\Users\\[^\\\s"']+)([\\/]\.(?:claude-profiles|claude|gemini|codex|kiro|copilot|qwen|opencode|aider|cursor|config[\\/][^\\/\s"']+|local[\\/]share[\\/][^\\/\s"']+))([\\/][^\\/\s\r\n"']+)/gi;
+  /(~|\/home\/[^/\s"']+|\/Users\/[^/\s"']+|[A-Za-z]:\\Users\\[^\\\s"']+)([\\/]\.(?:claude-profiles|claude|gemini|codex|kiro|copilot|qwen|opencode|aider|cursor|continue|goose|cline|config[\\/][^\\/\s"']+|local[\\/]share[\\/][^\\/\s"']+))([\\/][^\\/\s\r\n"']+)/gi;
 
 const TOKEN_FILE_PATTERN =
   /\b(?:credentials|auth|token|tokens|session|sessions|oauth[^\\/\s"']*)\.(?:json|yaml|yml|toml|txt|ini|env)\b/gi;
