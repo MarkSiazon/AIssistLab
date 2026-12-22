@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import "./globals.css";
 import "./styles/chat.css";
 import "./styles/skills.css";
@@ -34,6 +35,14 @@ export default function RootLayout({
         <main className="app-main" id={MAIN_CONTENT_ID} tabIndex={-1}>
           {children}
         </main>
+        {process.env.NODE_ENV === "production" && (process.env.VERCEL_ENV ?? "production") === "production" ? (
+          <Script
+            src="https://analytics.marksiazon.dev/script.js"
+            data-website-id="edec4fff-ba94-4499-953a-76f70ffa3c8a"
+            data-domains="aissistlab.vercel.app"
+            strategy="afterInteractive"
+          />
+        ) : null}
       </body>
     </html>
   );
