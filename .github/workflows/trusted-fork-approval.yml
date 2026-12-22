@@ -9,6 +9,10 @@ permissions:
   actions: write
   pull-requests: read
 
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   approve-trusted-runs:
     name: approve-trusted-runs
